@@ -7,3 +7,12 @@ CREATE TABLE IF NOT EXISTS regions (
   lat_sum REAL NOT NULL DEFAULT 0,
   lon_sum REAL NOT NULL DEFAULT 0
 );
+
+-- one row per visit, for the owner only: no endpoint serves it, it is read in the Cloudflare
+-- dashboard (D1 > visitor-map > visits) or with wrangler; ts is UTC
+CREATE TABLE IF NOT EXISTS visits (
+  ts TEXT NOT NULL,
+  country TEXT,
+  region TEXT,
+  city TEXT
+);

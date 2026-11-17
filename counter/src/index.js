@@ -1,7 +1,8 @@
 // Visitor counts by region for yusheng-tan.github.io.
 // POST /hit counts one visit in the region Cloudflare places them in; GET /stats lists every
 // region with its count and a map position. Only the region (state or province), its country and
-// a running mean of Cloudflare's approximate coordinates are kept: never an IP or a city.
+// a running mean of Cloudflare's approximate coordinates are public. Each visit's time and city are
+// also logged in a table no endpoint serves, for the owner to read in the dashboard; never an IP.
 
 const ORIGINS = ['https://yusheng-tan.github.io', 'http://localhost:8790'];
 
@@ -44,6 +45,8 @@ export default {
            ON CONFLICT(key) DO UPDATE SET n = n + 1, lat_sum = lat_sum + ?4, lon_sum = lon_sum + ?5`
         ).bind(`${cf.country}|${region}`, cf.country, region, lat, lon).run();
       }
+      await env.DB.prepare('INSERT INTO visits (ts, country, region, city) VALUES (?1, ?2, ?3, ?4)')
+        .bind(new Date().toISOString(), cf.country || null, cf.region || null, cf.city || null).run();
       return new Response(JSON.stringify(await stats(env)), { headers });
     }
 

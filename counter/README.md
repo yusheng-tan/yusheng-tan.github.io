@@ -3,7 +3,14 @@
 A Cloudflare Worker with a D1 database. The homepage posts to `/hit` each time someone opens it
 (not on a refresh, and never from the owner's browsers, marked by visiting once with `?me`); the Worker
 adds one to the visitor's region (state or province, from Cloudflare's own geolocation) and the
-full map draws `/stats` as Terraria coins. No IP address, city or other visitor detail is stored.
+full map draws `/stats` as Terraria coins. The Worker also logs each visit's time, region and city in
+a `visits` table that no endpoint serves; only the owner reads it, in the Cloudflare dashboard or with
+
+```bash
+npx wrangler d1 execute visitor-map --remote --command "SELECT * FROM visits ORDER BY ts DESC LIMIT 50"
+```
+
+No IP address or other visitor detail is stored.
 
 ## Deploy (free plan)
 
