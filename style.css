@@ -122,7 +122,7 @@ body {
 }
 .wordmark {
   font-family: var(--font-display);
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   font-weight: 400;
   color: var(--color-parchment-hi);
   text-decoration: none;
@@ -137,7 +137,7 @@ body {
 .plank nav a {
   padding: var(--space-xs) var(--space-sm);
   font-family: var(--font-display);
-  font-size: 0.75rem;
+  font-size: 0.625rem;
   font-weight: 400;
   color: var(--color-parchment-hi);
   text-shadow: 1px 1px 0 var(--color-wood-dark);
@@ -205,6 +205,7 @@ h2 {
 }
 .slot-sm { width: 52px; height: 52px; flex: none; color: var(--color-wood-dark); }
 .px-icon { flex: none; fill: currentColor; }
+.px-btn .px-icon { width: auto; height: 12px; }
 
 /* ── hero ── */
 .window {
@@ -216,7 +217,7 @@ h2 {
 /* fixed ratio: the photo scales, it never re-crops */
 .window img { width: 100%; height: auto; aspect-ratio: 7 / 2; object-fit: cover; object-position: 50% 55%; }
 
-.intro { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
+.intro { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: var(--space-xl); align-items: start; }
 .slot-portrait { padding: calc(2 * var(--px)); }
 .intro { margin-top: 0; }
 .slot-portrait img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
@@ -254,13 +255,13 @@ h1 {
   --ink: var(--color-accent-ink);
   display: inline-flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
   margin: var(--px);
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-xs) var(--space-sm);
   background: var(--fill);
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 0.875rem;
+  font-size: 0.6875rem;
   font-weight: 400;
   line-height: 1.4;
   text-decoration: none;
