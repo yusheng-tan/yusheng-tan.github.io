@@ -403,6 +403,9 @@ a.pub-title:active { color: var(--color-ink); }
 .t-dirt { fill: var(--color-dirt); } .t-dirt-light { fill: var(--color-dirt-light); } .t-dirt-dark { fill: var(--color-dirt-dark); }
 .t-stone { fill: var(--color-stone); } .t-stone-dark { fill: var(--color-stone-dark); }
 /* the snow biome at the left end of the ground, the desert at the right */
+/* until the script lays out the six-screen world, only the forest shows: the snow and the desert
+   would otherwise flash at the window's edges on a hard reload */
+.terrain-world:not(.placed) .w-snow, .terrain-world:not(.placed) .w-sand { visibility: hidden; }
 .t-snow { fill: var(--color-snow); } .t-snow-light { fill: var(--color-snow-light); } .t-snow-shade { fill: var(--color-snow-shade); }
 .t-ice { fill: var(--color-ice); } .t-ice-light { fill: var(--color-ice-light); } .t-ice-dark { fill: var(--color-ice-dark); }
 .t-sand { fill: var(--color-sand); } .t-sand-light { fill: var(--color-sand-light); } .t-sand-dark { fill: var(--color-sand-dark); }

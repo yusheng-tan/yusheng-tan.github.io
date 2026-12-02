@@ -411,7 +411,10 @@
   let treeCam = null;
   function moveTrees() {
     const c = camX(); treeCam = c;
-    if (terrainWorld) terrainWorld.setAttribute('transform', `translate(${-c} 0)`);
+    if (terrainWorld) {
+      terrainWorld.setAttribute('transform', `translate(${-c} 0)`);
+      terrainWorld.classList.add('placed');   // the snow and the desert may show now they are in place
+    }
     for (const t of document.querySelectorAll('.tree')) {
       if (t.wx === undefined) continue;
       const x = t.wx - c;
