@@ -19,13 +19,42 @@
   };
   // the page hands over a version for the sprite folder, so new art never comes from cache
   const spriteVersion = (document.currentScript && document.currentScript.dataset.v) || '';
+  // the page's own art and the holiday sprites live in img/world: the player, and whatever
+  // today's holiday (window.SEASON, from seasons.js) puts on the grass, on heads and in the sky
+  const SEASON = window.SEASON || null;
+  const WORLD = { player: [1, 'player'], board: [1, 'player-board'], zenith: [1, 'zenith'], sword: [1, 'flying-sword'] };
+  // the guests who live along the ground, drawn in the game's manner by imgsrc/make_cast.py, from the
+  // snow at the left end to the desert at the right
+  const GUESTS = ['wolverine', 'eleven', 'harry', 'professorx', 'reborn', 'zoro', 'hanli', 'kiki', 'haku', 'rem', 'ram', 'rocket', 'deadpool', 'scofield', 'sheldon', 'chandler'];
+  for (const k of GUESTS) WORLD[k] = [1, k];
+  if (SEASON) for (const k of [...(SEASON.props || []), ...(SEASON.kites || []), SEASON.hats].filter(Boolean)) WORLD[k] = [1, k];
   const img = {};
-  const load = Object.entries(SHEETS).map(([key, [frames, file]]) => new Promise((done) => {
+  const sheetLoad = (dir, key, frames, file) => new Promise((done) => {
     const im = new Image();
     im.onload = () => { img[key] = { im, frames, w: im.width / frames, h: im.height }; done(); };
     im.onerror = done;
-    im.src = `img/critters/${file}.png${spriteVersion ? '?v=' + spriteVersion : ''}`;
-  }));
+    im.src = `img/${dir}/${file}.png${spriteVersion ? '?v=' + spriteVersion : ''}`;
+  });
+  const load = [...Object.entries(SHEETS).map(([key, [frames, file]]) => sheetLoad('critters', key, frames, file)),
+    ...Object.entries(WORLD).map(([key, [frames, file]]) => sheetLoad('world', key, frames, file))];
+  // where a sprite's opaque pixels start and sit, for putting a hat on a head: top row, its
+  // centre column, and the bottom row (frame 0, in texture pixels)
+  const bounds = {};
+  function boundsOf(key) {
+    if (bounds[key]) return bounds[key];
+    const s = img[key]; if (!s) return null;
+    const c = document.createElement('canvas'); c.width = s.w; c.height = s.h;
+    const g = c.getContext('2d'); g.drawImage(s.im, 0, 0, s.w, s.h, 0, 0, s.w, s.h);
+    const a = g.getImageData(0, 0, s.w, s.h).data;
+    let top = -1, bottom = 0, sum = 0, n = 0;
+    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+      if (!a[(y * s.w + x) * 4 + 3]) continue;
+      if (top < 0) top = y;
+      bottom = y;
+      if (y < top + 6) { sum += x; n++; }
+    }
+    return (bounds[key] = { top: Math.max(0, top), bottom, cx: n ? sum / n : s.w / 2 });
+  }
 
   // the canvases hold one pixel per art pixel and the browser scales them up crisp, so a frame
   // fills `px` squared fewer pixels than the screen shows (16 times fewer at 4x)
@@ -179,6 +208,7 @@
   }
   function drawFlier(f) {
     if (f.hidden) return;
+    if (f.kite) { drawKite(f); return; }
     if (f.kind === 'cross') { draw(sctx, f.key, Math.floor(f.frame), f.x, f.y, f.dir > 0, SCALE); return; }
     if (f.key === 'firefly') {
       const a = Math.max(0, Math.sin(f.glow + performance.now() / 700));
@@ -208,6 +238,136 @@
     waypoint(f);
   }
 
+
+  // ── weather and holiday effects in the sky ──
+  // Chicago's weather (hud.js sets data-weather): snow drifts, rain and storms streak down, a storm
+  // flashes now and then. Holidays add hearts, petals or leaves, fireworks and kites. Fewer on
+  // phones, where the sky lies over the text, and none of the busy ones there.
+  const root = document.documentElement;
+  const specks = [];
+  let flash = 0, nextFlash = 0;
+  const FALL = { heart: ['#ff6fa0', '#e0507f'], petal: ['#f7c6d9', '#ffd9e6', '#f6f3ec'], leaf: ['#e0902a', '#c4631a', '#d9452a', '#e8b030'] };
+  function wantSpecks() {
+    const w = root.dataset.weather;
+    const want = { snow: wide ? 90 : 18, rain: wide ? 120 : 0, storm: wide ? 170 : 0 }[w] || 0;
+    const fall = SEASON && SEASON.fall ? (wide ? 24 : 6) : 0;
+    return { w, want, fall };
+  }
+  function makeSpeck(kind, top) {
+    const sp = { kind, x: rand(0, VW), y: top ? rand(-VH, 0) : rand(0, VH), ph: Math.random() * 6 };
+    if (kind === 'snow') { sp.vy = rand(26, 52); sp.size = Math.random() < 0.35 ? 3 : 2; }
+    else if (kind === 'rain' || kind === 'storm') { sp.vy = rand(520, 700); sp.len = Math.random() < 0.5 ? 5 : 7; }
+    else { sp.vy = rand(18, 34); sp.col = FALL[kind][Math.floor(Math.random() * FALL[kind].length)]; }
+    return sp;
+  }
+  function stepSpecks(dt, t) {
+    const { w, want, fall } = wantSpecks();
+    const kinds = [[w, want], [SEASON && SEASON.fall, fall]];
+    for (const [k, n] of kinds) {
+      if (!k) continue;
+      let have = 0;
+      for (const sp of specks) if (sp.kind === k) have++;
+      for (; have < n; have++) specks.push(makeSpeck(k, false));
+    }
+    const S = SCALE;
+    for (let i = specks.length - 1; i >= 0; i--) {
+      const sp = specks[i];
+      const live = sp.kind === w ? want : sp.kind === (SEASON && SEASON.fall) ? fall : 0;
+      sp.y += sp.vy * S * dt;
+      if (sp.kind === 'rain' || sp.kind === 'storm') sp.x -= sp.vy * 0.12 * S * dt;
+      else sp.x += Math.sin(t / 900 + sp.ph) * 14 * S * dt;
+      if (sp.y > VH + 10 || sp.x < -20) {
+        // a speck that has fallen through goes back to the top, unless there are now too many
+        let same = 0; for (const o of specks) if (o.kind === sp.kind) same++;
+        if (same > live) { specks.splice(i, 1); continue; }
+        sp.y = -10; sp.x = rand(0, VW + 60);
+      }
+    }
+    if (w === 'storm' && wide) {
+      if (t > nextFlash) { flash = 0.12; nextFlash = t + rand(6000, 16000); }
+      flash = Math.max(0, flash - dt * 0.6);
+    } else flash = 0;
+  }
+  function drawSpecks() {
+    const u = SCALE;
+    for (const sp of specks) {
+      const x = snap(sctx, sp.x), y = snap(sctx, sp.y);
+      if (sp.kind === 'snow') {
+        const z = sp.size * u;
+        sctx.fillStyle = 'rgba(120, 150, 190, 0.45)'; sctx.fillRect(x + u, y + u, z, z);
+        sctx.fillStyle = '#f7faff'; sctx.fillRect(x, y, z, z);
+      }
+      else if (sp.kind === 'rain' || sp.kind === 'storm') {
+        sctx.fillStyle = 'rgba(190, 215, 255, 0.55)';
+        for (let k = 0; k < sp.len; k++) sctx.fillRect(x - k * 0.5 * u, y + k * 2 * u, 2 * u, 2 * u);
+      } else if (sp.kind === 'heart') {
+        sctx.fillStyle = sp.col; const p = 2 * u;
+        sctx.fillRect(x, y, p, p); sctx.fillRect(x + 2 * p, y, p, p);
+        sctx.fillRect(x - p, y + p, 5 * p, p); sctx.fillRect(x, y + 2 * p, 3 * p, p); sctx.fillRect(x + p, y + 3 * p, p, p);
+      } else {
+        const tilt = Math.sin(performance.now() / 300 + sp.ph) > 0;
+        sctx.fillStyle = sp.col; const p = 2 * u;
+        sctx.fillRect(x, y, tilt ? 2 * p : p, tilt ? p : 2 * p);
+      }
+    }
+    if (flash > 0) { sctx.fillStyle = `rgba(255, 255, 255, ${flash})`; sctx.fillRect(0, 0, VW, VH); }
+  }
+
+  // fireworks on the holidays that have them: a rocket climbs in the open sky beside the panels and
+  // bursts into falling sparks, as the game's fireworks do
+  const rockets = [], sparks = [];
+  let nextRocket = 0;
+  function stepFireworks(dt, t) {
+    if (!(SEASON && SEASON.fireworks) || !wide) return;
+    if (t > nextRocket) {
+      nextRocket = t + rand(900, 2600);
+      const z = zones[Math.floor(Math.random() * zones.length)];
+      rockets.push({ x: rand(z[0], z[1]), y: VH + 10, vy: -rand(380, 520), top: rand(skyTop(), skyTop() + (VH - skyTop()) * 0.4),
+        col: SEASON.fireworks[Math.floor(Math.random() * SEASON.fireworks.length)] });
+    }
+    const S = SCALE;
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const r = rockets[i];
+      r.y += r.vy * dt;
+      if (r.y <= r.top) {
+        rockets.splice(i, 1);
+        const n = 28;
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2 + rand(-0.1, 0.1), v = rand(60, 120) * S;
+          sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.9, 1.4), col: r.col });
+        }
+      }
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const p = sparks[i];
+      p.life -= dt; if (p.life <= 0) { sparks.splice(i, 1); continue; }
+      p.vy += 60 * S * dt; p.vx *= 1 - dt * 0.8; p.vy *= 1 - dt * 0.8;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+  }
+  function drawFireworks() {
+    const u = 2 * SCALE;
+    sctx.fillStyle = '#fff3c4';
+    for (const r of rockets) sctx.fillRect(snap(sctx, r.x), snap(sctx, r.y), u, 2 * u);
+    for (const p of sparks) {
+      sctx.globalAlpha = Math.min(1, p.life * 1.5);
+      sctx.fillStyle = p.col; sctx.fillRect(snap(sctx, p.x), snap(sctx, p.y), u, u);
+    }
+    sctx.globalAlpha = 1;
+  }
+
+  // kites (Qingming) wander the side sky slowly on a long string
+  function makeKite(key) { return { ...makeWanderer(key), kite: true, accel: 20, max: 16 }; }
+  function drawKite(f) {
+    const s = img[f.key]; if (!s) return;
+    const x = snap(sctx, f.x), y = snap(sctx, f.y);
+    sctx.strokeStyle = 'rgba(60, 50, 40, 0.55)'; sctx.lineWidth = SCALE;
+    sctx.beginPath(); sctx.moveTo(x, y + s.h * SCALE * 0.3); sctx.lineTo(x + (x < VW / 2 ? 60 : -60) * SCALE, VH); sctx.stroke();
+    sctx.save(); sctx.translate(x, y); sctx.rotate(Math.sin(performance.now() / 800 + f.flap) * 0.08);
+    sctx.drawImage(s.im, 0, 0, s.w, s.h, -s.w * SCALE / 2, -s.h * SCALE / 2, s.w * SCALE, s.h * SCALE);
+    sctx.restore();
+  }
+
   // ── ground ──
   let gctx, GW;
   // the game's textures already double every art pixel, so 1.5 draws each one as exactly 3 px
@@ -215,12 +375,37 @@
   const walkers = [];
   const hearts = [];
   const GRAVITY = 1080; // the game's 0.3 px per tick², in px/s²
+  // the world is wider than the screen, as a Terraria world is: six screens, two each of snow, forest
+  // and desert, and the view follows the player along it. x on the ground is in world pixels from
+  // its left end; cam is where the screen's left edge is.
+  const SPAN = 6;
+  let WW = 0, cam = 0;
+  const BIOME = (x) => (x < WW / 3 ? 'Snow' : x > WW * 2 / 3 ? 'Desert' : 'Forest');
+  // the view moves in whole art pixels of both the terrain (2 px) and the sprites (G px)
+  const camX = () => { const q = G === 1 ? 2 : 6; return Math.round(cam / q) * q; };
+  const terrainWorld = document.querySelector('.terrain-world');
+  function layWorld() {
+    if (!terrainWorld) return;
+    const set = (sel, x, w) => terrainWorld.querySelectorAll(sel).forEach((r) => { r.setAttribute('x', x); r.setAttribute('width', w); });
+    set('.w-all', 0, WW); set('.w-snow', 0, WW / 3); set('.w-sand', WW * 2 / 3, WW / 3);
+  }
   function layoutGround() {
+    const before = WW;
     GW = ground.parentElement.clientWidth;
     G = unitScale();
     GH = Math.round(200 * G / 1.5);
+    WW = SPAN * GW;
+    if (before && before !== WW) {
+      const k = WW / before;
+      cam *= k; player.x *= k; if (player.target !== null) player.target *= k;
+      walkers.forEach((w) => { w.x *= k; if (w.lo !== undefined) { w.lo *= k; w.hi *= k; } });
+    }
+    if (!before) cam = WW / 3;
     gctx = fit(ground, GW, GH, G);
+    pctx = fit(layer, innerWidth, innerHeight, G);
+    layWorld();
     plantTrees();
+    placeProps();
   }
   // trees stand with their roots just under the grass, at the critters' scale, toward the edges
   function plantTrees() {
@@ -235,9 +420,21 @@
       if (t.hidden) return;
       const w = t.naturalWidth * G, h = t.naturalHeight * G;
       t.style.width = w + 'px'; t.style.height = h + 'px';
-      t.style.left = Math.round(spots[i] - w / 2 + scrollX) + 'px';
+      // rooted in the forest at the spots the first view shows; they scroll with the ground
+      t.wx = WW / 3 + spots[i]; t.ww = w;
       t.style.top = Math.round(foot.top + scrollY - h + 10) + 'px';
     });
+    moveTrees();
+  }
+  let treeCam = null;
+  function moveTrees() {
+    const c = camX(); treeCam = c;
+    for (const t of document.querySelectorAll('.tree')) {
+      if (t.wx === undefined) continue;
+      const x = t.wx - c;
+      t.style.visibility = x < -t.ww || x > GW + t.ww ? 'hidden' : '';
+      t.style.left = Math.round(x - t.ww / 2 + scrollX) + 'px';
+    }
   }
   // one of each, as the game would have them: walk frames, pixels walked per frame (so feet never
   // slide), walking speed in px/s, how long they wander and rest, and which way the art faces.
@@ -257,7 +454,14 @@
   function makeWalkers() {
     const cast = GW < 768 ? CAST.slice(0, 6) : CAST;
     // spread them out along the ground rather than in a clump
-    cast.forEach((c, i) => walkers.push({ ...c, kind: c.slime ? 'slime' : 'walker', x: (i + 0.5 + rand(-0.3, 0.3)) * GW / cast.length, dir: Math.random() < 0.5 ? -1 : 1, h: 0, vy: 0, vx: 0, timer: rand(0.5, 3), moving: false, dist: 0, jumps: 0, wobble: 0 }));
+    GUESTS.forEach((key, i) => {
+      const home = WW * (0.03 + 0.94 * (i + 0.5) / GUESTS.length);
+      const slow = key === 'professorx' || key === 'reborn';
+      walkers.push({ key, kind: 'walker', walk: [0, 1], idle: 0, stride: 6, speed: slow ? 22 : key === 'rocket' ? 55 : 36, go: [1.5, 4], rest: [2, 6],
+        bob: key !== 'professorx', facesRight: true, guest: true, lo: home - GW * 0.4, hi: home + GW * 0.4,
+        x: home, dir: Math.random() < 0.5 ? -1 : 1, h: 0, vy: 0, vx: 0, timer: rand(0.5, 3), moving: false, dist: 0, jumps: 0, wobble: 0 });
+    });
+    cast.forEach((c, i) => walkers.push({ ...c, kind: c.slime ? 'slime' : 'walker', x: WW / 3 + (i + 0.5 + rand(-0.3, 0.3)) * GW * 1.6 / cast.length, dir: Math.random() < 0.5 ? -1 : 1, h: 0, vy: 0, vx: 0, timer: rand(0.5, 3), moving: false, dist: 0, jumps: 0, wobble: 0 }));
   }
   // jumps and gravity grow with the sprites, so a bigger slime hops just as high relative to itself
   function jump(w, vy, vx) { if (w.h > 0 || w.vy > 0) return; w.vy = vy * G / 1.5; w.vx = vx; }
@@ -290,8 +494,10 @@
       w.x += w.vx * dt;
       w.dist += Math.abs(w.vx * dt);
     }
-    if (w.x < 40) { w.x = 40; w.dir = 1; w.vx = Math.abs(w.vx); }
-    if (w.x > GW - 40) { w.x = GW - 40; w.dir = -1; w.vx = -Math.abs(w.vx); }
+    // the town folk and critters keep to the forest
+    const lo = Math.max(40, w.lo ?? WW / 3 + 40), hi = Math.min(WW - 40, w.hi ?? WW * 2 / 3 - 40);
+    if (w.x < lo) { w.x = lo; w.dir = 1; w.vx = Math.abs(w.vx); }
+    if (w.x > hi) { w.x = hi; w.dir = -1; w.vx = -Math.abs(w.vx); }
   }
   function frameOf(w) {
     if (w.kind === 'slime') return w.h > 0 ? 1 : Math.floor(w.wobble) % 2;
@@ -309,15 +515,307 @@
     gctx.globalAlpha = 1;
   }
 
+
+  // ── hats, props, the player and talk ──
+  // a hat sits on a head: the hat's lowest row a few pixels into the top of the head, centred on it
+  function drawHat(key, w, x, footY, right) {
+    const hat = SEASON && SEASON.hats; if (!hat || !img[hat]) return;
+    const s = img[key], b = boundsOf(key), hb = boundsOf(hat), h = img[hat];
+    if (!s || !b || !hb) return;
+    const top = footY - s.h * G + b.top * G;                 // the head's top row on the canvas
+    const headX = x + (right ? -1 : 1) * (b.cx - s.w / 2) * G;
+    const sink = key === 'player' ? 7 : 9;                   // how far down the head the hat comes
+    const cy = top + sink * G - hb.bottom * G + h.h * G / 2;
+    const cx = headX - (right ? -1 : 1) * (hb.cx - h.w / 2) * G;
+    draw(gctx, hat, 0, cx, cy, right, G);
+  }
+  const HATTED = new Set(['merchant', 'traveller']);
+  // Han Li's green flying sword hovers behind his shoulder, rising and falling
+  function drawSword(w, t) {
+    const s = img.sword; if (!s) return;
+    draw(gctx, 'sword', 0, w.x - w.dir * 9 * G, GH - 46 * G + Math.sin(t / 420) * 2 * G, w.dir < 0, G);
+  }
+
+  // the holiday's props stand on the grass, spread along it, away from the edges
+  let props = [];
+  function placeProps() {
+    const list = (SEASON && SEASON.props) || [];
+    props = list.map((key, i) => ({ key, x: WW / 3 + GW * (0.12 + 0.76 * (i + 0.5) / list.length) + (i % 2 ? 24 : -24) }));
+  }
+  function drawProps() {
+    for (const p of props) {
+      const s = img[p.key]; if (!s) continue;
+      draw(gctx, p.key, 0, p.x, GH - s.h * G / 2 + 3, false, G);
+    }
+  }
+
+  // the player: Joy Boy, Terraria's starting character dressed as Luffy in the Wano arc (imgsrc/make_cast.py), in Terraspark Boots, with the Celestial Starboard
+  // under their feet whenever they are off the ground, and the Zenith to swing (the wiki's own
+  // renders). They move by the game's numbers, in its pixels per tick at 60 ticks a second (the
+  // wiki's Movement speed and Wings pages): run 3 px/tick, +8% from the boots; the boots' sprint to
+  // 6.75 builds at a fifth of the run acceleration; jump 5.01 px/tick held for 15 ticks against 0.4
+  // gravity; flight once the jump ends, for the Starboard's 180 ticks plus the boots' 42, at its
+  // rise rates, its 8 px/tick air speed and 4.5x air acceleration, 16 px/tick hovering, and a glide
+  // at a third of gravity once the flight time is spent. A and D run, Space jumps and flies, W
+  // boosts upward, S with Space hovers, J swings the Zenith; a click on the grass walks there.
+  const TS = {
+    run: 3 * 1.08, acc: 0.08 * 1.08, slow: 0.2, sprint: 6.75,
+    jump: 5.01, jumpTicks: 15, gravity: 0.4, fall: 10, wing: 180 + 42,
+    air: 8, airAcc: 4.5, hover: 16, hoverAcc: 16, hoverDamp: 0.8,
+    fly: { ac: 5.01, ex: 5.01 * 4.5, accEx: 0.1, accAc: 0.15, accDe: 0.95 },
+    boost: { ac: 5.01, ex: 5.01 * 3, accEx: 0.4, accAc: 0.2, accDe: 1 },
+  };
+  const player = { x: 0, h: 0, vx: 0, vy: 0, dir: 1, dist: 0, jump: 0, wing: TS.wing, flying: false, hovering: false, target: null, biome: '', auto: 0, swing: 0, cool: 0 };
+  const input = { dir: 0, jump: false, pressed: false, up: false, down: false, attack: false };
+  // the player is drawn on a canvas of their own over the whole page, so they can fly above the ground
+  const layer = document.createElement('canvas');
+  layer.className = 'player-layer'; layer.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(layer);
+  let pctx;
+  const tag = document.createElement('p');
+  tag.className = 'biome-tag'; tag.setAttribute('aria-hidden', 'true');
+  ground.parentElement.appendChild(tag);
+  let tagTimer = 0;
+  const dust = [];   // the boots' snow clouds and the Starboard's stars
+  const blades = []; // the Zenith's spectral swords
+  // one flight tick of a wing's vertical rates (upward positive)
+  function wingStep(p, w) {
+    if (p.vy < 0) p.vy += w.accEx + w.accDe;
+    else if (p.vy < w.ac) p.vy += w.accEx + w.accAc;
+    else if (p.vy <= w.ex) p.vy += w.accEx;
+    if (p.vy > w.ex) p.vy = w.ex;
+  }
+  function tick(p, ceiling) {
+    const onGround = p.h <= 0 && p.vy <= 0;
+    const jumpHeld = input.jump || p.auto > 0;
+    if (p.auto > 0) p.auto--;
+    // horizontal: run, then sprint; in the air the Starboard sets the top speed and acceleration
+    let dir = input.dir;
+    if (dir) p.target = null;
+    else if (p.target !== null) {
+      const d = p.target - p.x;
+      if (Math.abs(d) < 4 * G) { p.target = null; } else dir = Math.sign(d);
+    }
+    p.hovering = p.flying && input.down;
+    let top = TS.sprint, acc = TS.acc, slow = TS.slow;
+    if (!onGround) {
+      if (p.hovering) { top = Math.max(top, TS.hover); acc *= TS.hoverAcc; }
+      else { top = Math.max(top, TS.air); acc *= TS.airAcc; }
+      slow *= 6; // the Starboard brakes hard in the air
+    }
+    if (dir) {
+      const u = p.vx * dir;
+      if (u < -slow) p.vx += dir * (acc + slow);
+      else if (u < TS.run) p.vx += dir * acc;
+      else if (u < top) p.vx += dir * acc * 0.2;
+      else p.vx -= dir * Math.min(slow, u - top);
+      p.dir = dir;
+    } else if (Math.abs(p.vx) <= slow) p.vx = 0;
+    else p.vx -= Math.sign(p.vx) * slow;
+    // vertical
+    if (onGround) { p.wing = TS.wing; if (input.pressed || p.auto > 0) { p.jump = TS.jumpTicks; p.vy = TS.jump; } }
+    input.pressed = false;
+    p.flying = false;
+    if (p.jump > 0) {
+      if (!jumpHeld) p.jump = 0; else { p.vy = TS.jump; p.jump--; }
+    }
+    if (p.jump === 0 && jumpHeld && !onGround && p.wing > 0) {
+      p.flying = true;
+      if (input.up) wingStep(p, TS.boost);
+      wingStep(p, TS.fly);
+      if (input.down) { p.vy *= TS.hoverDamp; if (p.vy > -1 && p.vy < 2) p.vy = 0; p.hovering = true; }
+      p.wing -= input.down && !dir ? 0.5 : 1;
+    } else if (!(p.h <= 0 && p.vy <= 0 && p.jump === 0)) {
+      const glide = jumpHeld && p.wing <= 0 && p.vy < 0 && !input.down;
+      p.vy -= glide ? TS.gravity / 3 : TS.gravity;
+      const cap = glide ? TS.fall / 3 : TS.fall;
+      if (p.vy < -cap) p.vy = -cap;
+    }
+    p.x += p.vx * G; p.h += p.vy * G;
+    p.dist += Math.abs(p.vx * G);
+    if (p.h <= 0) { p.h = 0; if (p.vy < 0) p.vy = 0; }
+    if (p.h > ceiling) { p.h = ceiling; if (p.vy > 0) p.vy = 0; }
+    if (p.x < 12 * G) { p.x = 12 * G; p.vx = 0; }
+    if (p.x > WW - 12 * G) { p.x = WW - 12 * G; p.vx = 0; }
+    // the boots' snow clouds while sprinting, the Starboard's stars while flying
+    if (p.h <= 0 && Math.abs(p.vx) > TS.run + 0.3 && Math.random() < 0.5)
+      dust.push({ x: p.x - p.dir * 6 * G, y: 0, vx: -p.vx * 0.15, vy: rand(0.3, 1), life: rand(0.4, 0.7), kind: 'cloud' });
+    if (p.h > 0 && Math.random() < 0.6)
+      dust.push({ x: p.x + rand(-10, 10) * G, y: p.h - 12 * G, vx: rand(-0.4, 0.4), vy: rand(-1.5, -0.4), life: rand(0.3, 0.6), kind: 'star' });
+    // the Zenith: a swing, and a spectral sword thrown out in a loop and back, as long as J is held
+    if (p.cool > 0) p.cool--;
+    if (p.swing > 0) p.swing--;
+    if (input.attack && p.cool <= 0) {
+      p.swing = 18; p.cool = 12;
+      blades.push({ t: 0, dir: p.dir, len: rand(150, 240) * G / 1.5, lift: rand(30, 110) * G / 1.5, loop: rand(-0.5, 0.5) });
+    }
+  }
+  function stepPlayer(dt, ceiling) {
+    const p = player;
+    p.acc = (p.acc || 0) + dt;
+    while (p.acc >= 1 / 60) { tick(p, ceiling); p.acc -= 1 / 60; }
+    for (let i = dust.length - 1; i >= 0; i--) {
+      const d = dust[i]; d.life -= dt; d.x += d.vx * G * 60 * dt; d.y += d.vy * G * 60 * dt;
+      if (d.life <= 0) dust.splice(i, 1);
+    }
+    for (let i = blades.length - 1; i >= 0; i--) { blades[i].t += dt / 0.55; if (blades[i].t >= 1) blades.splice(i, 1); }
+    // the view keeps the player in its middle third
+    const sx = p.x - cam;
+    if (sx < GW * 0.33) cam = p.x - GW * 0.33; else if (sx > GW * 0.67) cam = p.x - GW * 0.67;
+    cam = Math.max(0, Math.min(WW - GW, cam));
+    const b = BIOME(p.x);
+    if (b !== p.biome) {
+      if (p.biome) { tag.textContent = b; tag.classList.add('on'); tagTimer = 1.8; }
+      p.biome = b;
+    }
+    if (tagTimer > 0) { tagTimer -= dt; if (tagTimer <= 0) tag.classList.remove('on'); }
+    tag.style.left = Math.round(p.x - camX()) + 'px';
+  }
+  // where the grass is on screen, and how high the player may fly (to just under the top of the window)
+  const groundTop = () => ground.getBoundingClientRect().top;
+  const ceilingOf = () => Math.max(0, groundTop() + GH + 3 - 62 * G - 8);
+  // the Zenith's handle sits at (3, 52) in its texture; its blade points up and to the right
+  function drawZenith(g, x, y, angle, alpha, k = 0.75) {
+    const s = img.zenith; if (!s) return;
+    const u = G * k;
+    g.save(); g.globalAlpha = alpha;
+    g.translate(snap(g, x), snap(g, y)); g.rotate(angle + Math.PI / 4);
+    g.drawImage(s.im, 0, 0, s.w, s.h, -3 * u, -52 * u, s.w * u, s.h * u);
+    g.restore();
+  }
+  function drawPlayer() {
+    const p = player, g = pctx; if (!g) return;
+    g.clearRect(0, 0, innerWidth, innerHeight);
+    if (!groundOn && !still) return;
+    const ox = ground.getBoundingClientRect().left - camX();
+    const foot = groundTop() + GH + 3 - p.h;
+    // dust behind
+    for (const d of dust) {
+      g.globalAlpha = Math.min(1, d.life * 2.5);
+      g.fillStyle = d.kind === 'cloud' ? dustColour : starColour;
+      const z = (d.kind === 'cloud' ? 3 : 2) * G;
+      g.fillRect(snap(g, ox + d.x), snap(g, foot + p.h - d.y - z), z, z);
+    }
+    g.globalAlpha = 1;
+    const air = p.h > 0;
+    const s = img.player; if (!s) return;
+    const bob = !air && Math.abs(p.vx) > 0.5 ? (Math.floor(p.dist / (6 * G)) % 2) * G : 0;
+    const cx = ox + p.x, cy = foot - s.h * G / 2 - bob;
+    // both renders face right, the other way from the game's sheets
+    if (air && img.board) draw(g, 'board', 0, cx + p.dir * 2 * G, cy + 7 * G, p.dir < 0, G);
+    else draw(g, 'player', 0, cx, cy, p.dir < 0, G);
+    // the player's name over their head, as the game shows it
+    g.font = nameFont; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    const ny = Math.round(cy - s.h * G / 2 - 4);
+    g.fillStyle = nameShadow; g.fillText('Joy Boy', Math.round(cx) + 1, ny + 1);
+    g.fillStyle = nameColour; g.fillText('Joy Boy', Math.round(cx), ny);
+    // the swing: from over the shoulder down to the front, in the hand
+    if (p.swing > 0) {
+      const k = 1 - p.swing / 18;
+      const a = -2.4 + k * 3.2;
+      const hx = cx + p.dir * 5 * G, hy = cy + 3 * G;
+      g.save(); g.translate(hx, hy); g.scale(p.dir, 1);
+      drawZenith(g, 0, 0, a, 1);
+      g.restore();
+    }
+    // the spectral swords: out in a loop and back, turning as they go
+    for (const b of blades) {
+      // out and back on an arc above the grass, a little loop in it, the blade leading
+      const t = b.t, S = Math.sin(Math.PI * t), C = Math.cos(Math.PI * t);
+      const x = cx + b.dir * b.len * S;
+      const y = cy - 6 * G - b.lift * S - b.loop * b.lift * Math.sin(2 * Math.PI * t);
+      const dx = b.dir * b.len * Math.PI * C, dy = -b.lift * Math.PI * C - b.loop * b.lift * 2 * Math.PI * Math.cos(2 * Math.PI * t);
+      drawZenith(g, x, y, Math.atan2(dy, dx), Math.min(1, (1 - t) * 3) * 0.8, 0.6);
+    }
+  }
+  const css = getComputedStyle(document.documentElement);
+  const nameFont = `8px ${css.getPropertyValue('--font-display').trim() || 'monospace'}`;
+  const nameColour = css.getPropertyValue('--color-parchment-hi').trim() || '#fff';
+  const nameShadow = css.getPropertyValue('--color-hud-outline').trim() || '#000';
+  const dustColour = 'rgba(236, 244, 255, 0.9)';
+  const starColour = '#ffe48a';
+
+  // talk: click a town NPC and they say something, in the game's dialogue box
+  const LINES = {
+    merchant: [
+      'Welcome! Yusheng’s papers are up in Publications. No refunds.',
+      'I’d sell you a smartwatch, but he only wants the data in it.',
+      'Lost? The bar at the top takes you to any section.',
+    ],
+    traveller: [
+      'I’ve been all over. The world map shows where every visitor came from. Press M.',
+      'Heard there’s a researcher here teaching language models to read sleep data.',
+      'The sky here keeps Chicago’s hours and Chicago’s weather.',
+    ],
+  };
+  Object.assign(LINES, {
+    wolverine: ['Name’s Logan. Mind the claws, bub.', 'Snow suits me. Keeps the cigars cold.'],
+    eleven: ['Friends don’t lie. The weather up there is real.', 'I closed a gate once. The menu bar is easier.'],
+    harry: ['Is this platform nine and three-quarters? No? Wrong world again.', 'The Map shows every visitor. Better than the Marauder’s.'],
+    professorx: ['I can read minds, but his research is easier: it’s in Publications.', 'Snow is no trouble. The chair has good tyres.'],
+    reborn: ['Ciaossu. Your training starts now: read every section.', 'Leon says the sky follows Chicago’s weather.'],
+    zoro: ['Which way is the desert? I’ve walked this forest three times.', 'Three swords. One footer. Plenty of room.'],
+    hanli: ['Patience outlasts talent. My sword stays close.', 'Cultivation takes years. A PhD, five or so.'],
+    kiki: ['I’m delivering a parcel to the Merchant. Have you seen him?', 'No wind for the broom today. I’ll walk.'],
+    haku: ['Don’t forget your name. Joy Boy, isn’t it?', 'The river runs under the snow, if you listen.'],
+    rem: ['Rem is here to help. Ram says read the papers first.', 'Rem likes this forest. It’s quiet.'],
+    ram: ['Ram is the elder sister. Rem does the chores; Ram supervises.', 'Barusu? No. You’re Joy Boy.'],
+    rocket: ['Raccoon? Where? Show me a raccoon.', 'I could make that Starboard go faster. Don’t ask how.'],
+    deadpool: ['Hi! Yes, I know I’m in a footer. Best cameo on the page.', 'Desert, katanas, red suit. Terrible idea. Love it.'],
+    scofield: ['Every plan needs a way out. Here, it’s the bar at the top.', 'The tattoos? A map. Of the footer, mostly.'],
+    sheldon: ['You’re in my spot. Kidding. The ground is six screens wide.', 'Statistically, someone clicks me every day. Hello.'],
+    chandler: ['Could this footer BE any longer?', 'I make jokes when I’m uncomfortable. And in deserts.'],
+  });
+  const NAMES = { merchant: 'Merchant', traveller: 'Traveling Merchant', wolverine: 'Wolverine', eleven: 'Eleven', harry: 'Harry Potter',
+    professorx: 'Professor X', reborn: 'Reborn', zoro: 'Roronoa Zoro', hanli: 'Han Li', kiki: 'Kiki', haku: 'Haku', rem: 'Rem', ram: 'Ram',
+    rocket: 'Rocket', deadpool: 'Deadpool', scofield: 'Michael Scofield', sheldon: 'Sheldon Cooper', chandler: 'Chandler Bing' };
+  const said = {};
+  const box = document.createElement('div');
+  box.className = 'talk'; box.hidden = true; box.setAttribute('role', 'status');
+  box.innerHTML = '<p class="talk-name"></p><p class="talk-line"></p><button class="talk-close" type="button">Close</button>';
+  ground.parentElement.appendChild(box);
+  let talking = null;
+  function talk(w) {
+    talking = w; w.moving = false; w.vx = 0; w.timer = 6;
+    w.dir = player.x > w.x ? 1 : -1;
+    box.querySelector('.talk-name').textContent = NAMES[w.key];
+    said[w.key] = (said[w.key] || 0) + 1;
+    box.querySelector('.talk-line').textContent = LINES[w.key][(said[w.key] - 1) % LINES[w.key].length];
+    box.hidden = false;
+    placeBox();
+  }
+  function placeBox() {
+    if (!talking) return;
+    const s = img[talking.key];
+    box.style.left = Math.round(Math.max(150, Math.min(GW - 150, talking.x - camX()))) + 'px';
+    box.style.setProperty('--lift', Math.round(s.h * G + 6) + 'px');
+  }
+  function hush() { talking = null; box.hidden = true; }
+  box.querySelector('.talk-close').addEventListener('click', (e) => { e.stopPropagation(); hush(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && talking) hush(); });
+
   // ── loop ──
   let last = performance.now(), groundOn = false;
   function frame(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
     sctx.clearRect(0, 0, VW, VH);
     for (const f of fliers) { stepFlier(f, dt, t); drawFlier(f); }
+    stepFireworks(dt, t); drawFireworks();
+    stepSpecks(dt, t); drawSpecks();
     if (groundOn) {
+      stepPlayer(dt, ceilingOf());
+      const c = camX();
+      if (c !== treeCam) { moveTrees(); if (terrainWorld) terrainWorld.setAttribute('transform', `translate(${-c} 0)`); }
       gctx.clearRect(0, 0, GW, GH);
-      for (const w of walkers) { stepWalker(w, dt); drawWalker(w); }
+      gctx.save(); gctx.translate(-c, 0);
+      drawProps();
+      for (const w of walkers) {
+        if (w !== talking) stepWalker(w, dt);
+        if (w.x < c - 80 || w.x > c + GW + 80) continue;
+        drawWalker(w);
+        if (HATTED.has(w.key)) drawHat(w.key, w, w.x, GH - w.h + 3, (w.dir > 0) !== !!w.facesRight);
+        if (w.key === 'hanli') drawSword(w, t);
+      }
       for (let i = hearts.length - 1; i >= 0; i--) {
         const h = hearts[i]; h.life -= dt; h.y -= 30 * dt;
         if (h.life <= 0) { hearts.splice(i, 1); continue; }
@@ -325,6 +823,9 @@
         draw(gctx, 'heart', 0, h.x, h.y, false, G);
         gctx.globalAlpha = 1;
       }
+      gctx.restore();
+      drawPlayer();
+      if (talking) placeBox();
     }
     requestAnimationFrame(frame);
   }
@@ -335,7 +836,12 @@
       drawFlier(f);
     });
     gctx.clearRect(0, 0, GW, GH);
-    walkers.forEach(drawWalker);
+    gctx.save(); gctx.translate(-camX(), 0);
+    if (terrainWorld) terrainWorld.setAttribute('transform', `translate(${-camX()} 0)`);
+    drawProps();
+    walkers.forEach((w) => { drawWalker(w); if (HATTED.has(w.key)) drawHat(w.key, w, w.x, GH - w.h + 3, (w.dir > 0) !== !!w.facesRight); });
+    gctx.restore();
+    drawPlayer();
   }
 
   Promise.all(load).then(() => {
@@ -349,30 +855,61 @@
     if (wide && night) fliers.push(makeWanderer('eye'));
     if (night) for (let i = 0; i < (wide ? 8 : 3); i++) fliers.push(makeFirefly());
     for (const c of CROSSERS) if ((wide || c.phone) && (!night || c.night)) fliers.push(makeCrosser(c));
+    if (wide && SEASON && SEASON.kites) for (const k of SEASON.kites) fliers.push(makeKite(k));
     fliers.forEach(place);
     makeWalkers();
+    player.x = cam + GW * 0.3; player.biome = BIOME(player.x);
     // the page can grow after fonts load; keep the trees rooted on the grass
     new ResizeObserver(plantTrees).observe(document.body);
 
+    addEventListener('scroll', () => { if (still) drawStill(); }, { passive: true });
     addEventListener('resize', () => {
       layoutSky(); layoutGround();
       fliers.forEach((f) => { if (f.kind === 'wander' && (f.x > VW + 200 || f.y > VH)) place(f); });
-      walkers.forEach((w) => { if (w.x > GW - 30) w.x = GW - 30; });
       if (still) drawStill();
     });
     if (still) { drawStill(); return; }
 
-    // tap the ground: the nearest critter jumps and a heart floats up
+    // click or tap the ground: a town NPC there talks; a critter there jumps with a heart; anywhere
+    // else on the grass, the player walks to the spot. Links and the changelog keep their clicks.
     ground.parentElement.addEventListener('pointerdown', (e) => {
-      const x = e.clientX - ground.getBoundingClientRect().left;
-      let near = null, best = 100;
+      if (e.target.closest('a, button, summary, details, .talk')) return;
+      const x = e.clientX - ground.getBoundingClientRect().left + camX();
+      let near = null, best = 34 * G;
       for (const w of walkers) { const d = Math.abs(w.x - x); if (d < best) { best = d; near = w; } }
-      if (near) { jump(near, 440, near.vx * 0.5); hearts.push({ x: near.x, y: GH - 110 * G / 1.5, life: 1.2 }); }
+      if (near && LINES[near.key]) { talk(near); return; }
+      if (near && best < 20 * G) { jump(near, 440, near.vx * 0.5); hearts.push({ x: near.x, y: GH - 110 * G / 1.5, life: 1.2 }); return; }
+      if (talking) hush();
+      // a tap on the player is a jump, for phones without keys
+      if (Math.abs(x - player.x) < 14 * G && player.h <= 0) { player.auto = TS.jumpTicks + 1; return; }
+      player.target = x;
     });
+    // keys walk the player while the ground is on screen and nothing else wants them
+    const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    const held = new Set();
+    const KEYS = { a: -1, arrowleft: -1, d: 1, arrowright: 1 };
+    const sync = () => {
+      input.dir = Math.sign([...held].reduce((a, h) => a + (KEYS[h] || 0), 0));
+      input.jump = held.has(' ');
+      input.up = held.has('w') || held.has('arrowup');
+      input.down = held.has('s') || held.has('arrowdown');
+      input.attack = held.has('j');
+    };
+    const GAME = new Set([...Object.keys(KEYS), ' ', 'w', 'arrowup', 's', 'arrowdown', 'j']);
+    addEventListener('keydown', (e) => {
+      if (!groundOn || e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement) || document.querySelector('dialog[open]')) return;
+      const k = e.key.toLowerCase();
+      if (!GAME.has(k)) return;
+      // Space and the arrows would scroll the page; on the ground they are the game's
+      if (k === ' ' && !e.repeat) input.pressed = true;
+      held.add(k); sync(); e.preventDefault();
+    });
+    addEventListener('keyup', (e) => { held.delete(e.key.toLowerCase()); sync(); });
+    addEventListener('blur', () => { held.clear(); sync(); });
 
     new IntersectionObserver(([e]) => {
       groundOn = e.isIntersecting;
-      if (!groundOn) gctx.clearRect(0, 0, GW, GH);
+      if (!groundOn) { gctx.clearRect(0, 0, GW, GH); pctx.clearRect(0, 0, innerWidth, innerHeight); held.clear(); sync(); }
     }, { rootMargin: '200px 0px' }).observe(ground.parentElement);
 
     requestAnimationFrame(frame);

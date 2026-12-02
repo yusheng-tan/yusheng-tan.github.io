@@ -16,6 +16,11 @@
   --color-grass-light: oklch(78% 0.17 132); --color-grass: oklch(64% 0.17 138); --color-grass-dark: oklch(49% 0.14 145);
   --color-dirt-light: oklch(55% 0.09 58); --color-dirt: oklch(45% 0.08 52); --color-dirt-dark: oklch(35% 0.065 48);
   --color-stone: oklch(58% 0.012 250); --color-stone-dark: oklch(45% 0.012 250);
+  --color-snow-light: oklch(98% 0.01 240); --color-snow: oklch(93% 0.02 240); --color-snow-shade: oklch(82% 0.04 245);
+  --color-ice-light: oklch(90% 0.05 220); --color-ice: oklch(78% 0.08 225); --color-ice-dark: oklch(64% 0.09 235);
+  --color-sand-light: oklch(90% 0.07 90); --color-sand: oklch(82% 0.09 85); --color-sand-dark: oklch(70% 0.09 75);
+  --color-sandstone: oklch(66% 0.08 65); --color-sandstone-dark: oklch(54% 0.07 60);
+  --color-talk: oklch(28% 0.07 265 / 0.92); --color-talk-edge: oklch(70% 0.09 250); --color-talk-name: oklch(85% 0.15 90);
   --color-water: oklch(60% 0.13 245); --color-water-light: oklch(78% 0.09 230); --color-water-dark: oklch(48% 0.13 252);
 
   /* UI: wood frames, parchment panels, inventory slots */

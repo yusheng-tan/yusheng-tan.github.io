@@ -6,7 +6,7 @@
 /* Hallmark · dismissed 40 · body ink is never set on the sky; every line of text sits on parchment, wood or dirt, each with its own ink */
 /* Hallmark · dismissed 58 · the count includes the footer's changelog, which stay closed until opened; the page as shown is under 450 words */
 /* Hallmark · dismissed 42 · the "columns" are the changelog's versions inside a closed details element; the footer itself is the grass strip with one line of name, email and dates */
-@import url("./tokens.css?v=f9a3ac6e");
+@import url("./tokens.css?v=ea2b7230");
 @import url("./base.css?v=e9862c24");
 
 /* no sideways bounce or swipe: the page only scrolls up and down */
@@ -97,10 +97,33 @@ body {
 @media (prefers-reduced-motion: reduce) { .cloud { animation: none; } }
 /* critters fly behind the panels on wide screens; on phones they come over the page only when tapped */
 .sky-critters { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
-.sky-critters, .ground-critters { image-rendering: pixelated; }
+.sky-critters, .ground-critters, .player-layer { image-rendering: pixelated; }
+.player-layer { position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; }
 .ground-critters { position: absolute; left: 0; bottom: calc(100% - 10px); z-index: 1; pointer-events: none; }
 
 .hud, main, .ground { position: relative; z-index: 1; }
+/* Chicago's weather greys the sky; the sun hides behind rain and cloud */
+:root[data-weather="cloudy"] .sky { background: oklch(55% 0.02 250 / 0.16); }
+:root[data-weather="rain"] .sky { background: oklch(45% 0.03 250 / 0.24); }
+:root[data-weather="storm"] .sky { background: oklch(30% 0.04 260 / 0.36); }
+:root:is([data-weather="rain"], [data-weather="storm"], [data-weather="cloudy"]) .sun { display: none; }
+/* holidays: bunting or string lights along the bottom of the top bar, lanterns from its ends, and
+   the event's name on the HUD (seasons.js adds them) */
+.plank { position: relative; }
+.garland { position: absolute; left: calc(2 * var(--px)); right: calc(2 * var(--px)); top: calc(100% + var(--px)); pointer-events: none; image-rendering: pixelated; background-repeat: repeat-x; }
+/* the game's lights tile (48 x 8, two frames) and a streamer's top swag (48 x 16), at 1.5x */
+.garland.lights { height: 12px; background-size: 72px 24px; animation: twinkle 1.4s steps(1) infinite; }
+.garland.streamer { height: 24px; background-size: 72px 24px; }
+@keyframes twinkle { 50% { background-position-y: -12px; } }
+.hang { position: absolute; top: calc(100% + var(--px)); image-rendering: pixelated; transform-origin: 50% 0; animation: sway 3.2s var(--ease-in-out) infinite alternate; pointer-events: none; }
+.hang-chinese-lantern { width: 39px; height: 48px; }
+.hang-hanging-jack { width: 24px; height: 45px; }
+.hang-holly { width: 45px; height: 45px; animation: none; }
+.hang.left { left: 0; translate: -50% 0; }
+.hang.right { right: 0; translate: 50% 0; animation-delay: -1.6s; }
+@keyframes sway { from { rotate: -4deg; } to { rotate: 4deg; } }
+.info .event-icon { display: inline-block; width: 30px; height: 30px; background: center / contain no-repeat; image-rendering: pixelated; }
+@media (prefers-reduced-motion: reduce) { .garland, .hang { animation: none; } }
 /* page-wide scale on wide screens, set from the window width in the head */
 .hud, main, .ground-text { zoom: var(--zoom, 1); }
 /* the top bar stays on screen so every section is one click away */
@@ -379,6 +402,43 @@ a.pub-title:active { color: var(--color-ink); }
 .t-grass { fill: var(--color-grass); } .t-grass-light { fill: var(--color-grass-light); } .t-grass-dark { fill: var(--color-grass-dark); }
 .t-dirt { fill: var(--color-dirt); } .t-dirt-light { fill: var(--color-dirt-light); } .t-dirt-dark { fill: var(--color-dirt-dark); }
 .t-stone { fill: var(--color-stone); } .t-stone-dark { fill: var(--color-stone-dark); }
+/* the snow biome at the left end of the ground, the desert at the right */
+.t-snow { fill: var(--color-snow); } .t-snow-light { fill: var(--color-snow-light); } .t-snow-shade { fill: var(--color-snow-shade); }
+.t-ice { fill: var(--color-ice); } .t-ice-light { fill: var(--color-ice-light); } .t-ice-dark { fill: var(--color-ice-dark); }
+.t-sand { fill: var(--color-sand); } .t-sand-light { fill: var(--color-sand-light); } .t-sand-dark { fill: var(--color-sand-dark); }
+.t-sandstone { fill: var(--color-sandstone); } .t-sandstone-dark { fill: var(--color-sandstone-dark); }
+/* when it snows in Chicago the grass is under snow too */
+:root[data-weather="snow"] .t-grass { fill: var(--color-snow); }
+:root[data-weather="snow"] .t-grass-light { fill: var(--color-snow-light); }
+:root[data-weather="snow"] .t-grass-dark { fill: var(--color-snow-shade); }
+/* the merchants' dialogue box and the biome's name over the player */
+.talk {
+  position: absolute; left: 0; bottom: calc(100% + var(--lift, 120px) - 4px); z-index: 4;
+  width: min(300px, calc(100vw - 32px)); translate: -50% 0;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-talk); color: var(--color-snow-light);
+  box-shadow: 0 0 0 2px var(--color-talk-edge);
+  font-size: var(--text-sm); line-height: 1.45; text-shadow: 1px 1px 0 var(--color-hud-outline);
+}
+.talk-name { margin: 0 0 var(--space-2xs); font-weight: 800; color: var(--color-talk-name); }
+.talk-line { margin: 0; }
+.talk-close {
+  margin-top: var(--space-xs); padding: var(--space-3xs) var(--space-xs);
+  font: inherit; font-size: var(--text-xs); font-weight: 800; color: inherit;
+  background: transparent; border: 0; box-shadow: 0 0 0 2px var(--color-talk-edge); cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+.talk-close:hover { background: var(--color-talk-edge); color: var(--color-hud-outline); text-shadow: none; }
+.talk-close:active { translate: 0 1px; }
+.talk-close:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.biome-tag {
+  position: absolute; left: 0; bottom: calc(100% + 80px); z-index: 3; margin: 0; translate: -50% 0;
+  font-family: var(--font-display); font-size: 0.625rem; color: var(--color-snow-light);
+  text-shadow: 2px 2px 0 var(--color-hud-outline); white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity var(--dur-short) var(--ease-out);
+}
+.biome-tag.on { opacity: 1; }
+.foot-hint { font-size: var(--text-xs); color: var(--color-parchment-lo); }
 .ground-text {
   position: relative;
   display: flex;

@@ -228,12 +228,19 @@
   const SKY = [[0, 'Clear'], [1, 'Mostly clear'], [2, 'Partly cloudy'], [3, 'Cloudy'], [45, 'Fog'], [51, 'Drizzle'],
     [61, 'Rain'], [66, 'Freezing rain'], [71, 'Snow'], [77, 'Snow grains'], [80, 'Showers'], [85, 'Snow showers'], [95, 'Thunderstorm']];
   const sky = (code) => { let t = ''; for (const [c, name] of SKY) if (code >= c) t = name; return t; };
+  // the sky shows it too: snow, rain or a storm falls past the panels, cloud greys the sky;
+  // ?weather=snow (or rain, storm, cloudy, clear) shows one on any day
+  const kind = (code) => code >= 95 ? 'storm' : (code >= 71 && code <= 77) || code === 85 || code === 86 ? 'snow'
+    : code >= 51 ? 'rain' : code === 3 || code === 45 || code === 48 ? 'cloudy' : 'clear';
+  const forced = new URLSearchParams(location.search).get('weather');
+  if (forced) document.documentElement.dataset.weather = forced;
   async function weather() {
     try {
       const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=41.88&longitude=-87.63&current=temperature_2m,weather_code&temperature_unit=fahrenheit&timezone=America%2FChicago');
       const { current } = await r.json();
       const f = current.temperature_2m, c = (f - 32) * 5 / 9;
       set('weather', `${Math.round(f)}\u00b0F (${Math.round(c)}\u00b0C), ${sky(current.weather_code)}`);
+      if (!forced) document.documentElement.dataset.weather = kind(current.weather_code);
     } catch (e) { /* keep the last reading */ }
   }
   weather();
