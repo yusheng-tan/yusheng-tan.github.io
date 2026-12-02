@@ -645,3 +645,35 @@ a.pub-title:active { color: var(--color-ink); }
   .hint-keys { display: none; }
   .hint-touch { display: inline; }
 }
+
+/* the music box: beside the Map tab, the same wood; only on the owner's own computer */
+.music-tab {
+  display: inline-flex; align-items: center; gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm); border: 0; cursor: pointer;
+  background: var(--color-wood-dark); color: var(--color-parchment-hi);
+  font-family: var(--font-display); font-size: 0.75rem; line-height: 1.2;
+  text-shadow: 1px 1px 0 var(--color-wood-dark);
+  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+}
+.music-tab[hidden], .music-now[hidden] { display: none; }
+.map-tab[hidden] + .music-tab { margin-left: auto; }
+.music-tab:hover, .music-tab[aria-pressed="true"] { background: var(--color-parchment); color: var(--color-parchment-ink); }
+.music-tab:active { background: var(--color-parchment-lo); color: var(--color-parchment-ink); }
+.music-tab:focus-visible, .music-next:focus-visible { outline: 2px solid var(--color-parchment-hi); outline-offset: 2px; }
+.music-now {
+  position: absolute; right: var(--space-sm); top: calc(100% + var(--space-2xs)); z-index: 2;
+  display: flex; align-items: center; gap: var(--space-sm); margin: 0;
+  padding: var(--space-2xs) var(--space-sm);
+  background: var(--color-talk); color: var(--color-snow-light); font-size: 0.8125rem;
+  box-shadow: 0 0 0 2px var(--color-talk-edge);
+}
+.music-next {
+  padding: var(--space-3xs) var(--space-xs); border: 0; cursor: pointer;
+  background: transparent; color: inherit; font: inherit; box-shadow: 0 0 0 2px var(--color-talk-edge);
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+.music-next:hover { background: var(--color-talk-edge); color: var(--color-hud-outline); }
+.music-next:active { translate: 0 1px; }
+@media (max-width: 767px) {
+  .music-tab { flex-direction: column; justify-content: center; align-self: stretch; gap: var(--space-2xs); padding: var(--space-2xs); font-size: 0.6875rem; }
+}
