@@ -691,15 +691,25 @@
   function setControl(on) {
     control = on; chip.hidden = !on;
     if (!on) { input.dir = 0; input.jump = input.down = input.up = input.attack = false; }
-    if (on) player.target = null;
+    if (on) { player.target = null; if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }
   }
+  // the reader's own scrolling (wheel, trackpad, touch) comes first: once they scroll, the page stays
+  // where they put it until they next press one of his keys
+  let ownScroll = false;
+  const mine = () => { ownScroll = true; };
+  addEventListener('wheel', mine, { passive: true });
+  addEventListener('touchmove', mine, { passive: true });
   function follow(dt) {
+    if (ownScroll) return;
+    if (player.h <= 0 && player.vy === 0 && !followingDown) return;
     const foot = groundTop() + GH + 3 - player.h, VHh = innerHeight;
     const lo = VHh * 0.3, hi = VHh * 0.72;
     let d = 0;
     if (foot - 50 * G < lo) d = foot - 50 * G - lo; else if (foot > hi) d = foot - hi;
+    followingDown = player.h > 0 || Math.abs(d) > 2;
     if (d) window.scrollTo({ top: scrollY + d * Math.min(1, dt * 10), behavior: 'instant' });
   }
+  let followingDown = false;
   // the Zenith's handle sits at (3, 52) in its texture; its blade points up and to the right
   function drawZenith(g, x, y, angle, alpha, k = 0.75) {
     const s = img.zenith; if (!s) return;
@@ -899,8 +909,14 @@
 
     // click or tap the ground: a town NPC there talks; a critter there jumps with a heart; anywhere
     // else on the grass, the player walks to the spot. Links and the changelog keep their clicks.
-    ground.parentElement.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('a, button, summary, details, .talk')) return;
+    // the townsfolk stand above the grass, over the page's empty margin, so a click there counts too
+    const blank = (el) => el === document.body || el === document.documentElement || el.matches('main, .container');
+    addEventListener('pointerdown', (e) => {
+      if (e.target.closest('a, button, summary, details, dialog, .talk')) return;
+      const top = ground.parentElement.getBoundingClientRect().top; // the grass line
+      const onGround = ground.parentElement.contains(e.target);
+      const overGrass = blank(e.target) && e.clientY > top - 64 * G && e.clientY < top + 12;
+      if (!onGround && !overGrass) return;
       const x = e.clientX - ground.getBoundingClientRect().left + camX();
       let near = null, best = 34 * G;
       for (const w of walkers) { const d = Math.abs(w.x - x); if (d < best) { best = d; near = w; } }
@@ -925,25 +941,28 @@
     // keys walk the player while the ground is on screen and nothing else wants them
     const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
     const held = new Set();
-    const KEYS = { a: -1, arrowleft: -1, d: 1, arrowright: 1 };
-    const JUMP = ['w', ' ', 'arrowup'];
+    // keys by where they sit on the keyboard (e.code), so they still work while a Chinese or other
+    // input method is on, when e.key reads 'Process'
+    const KEYS = { KeyA: -1, ArrowLeft: -1, KeyD: 1, ArrowRight: 1 };
+    const JUMP = ['KeyW', 'Space', 'ArrowUp'];
     const sync = () => {
       input.dir = Math.sign([...held].reduce((a, h) => a + (KEYS[h] || 0), 0));
       input.jump = JUMP.some((k) => held.has(k));
-      input.down = held.has('s') || held.has('arrowdown');
-      input.attack = held.has('j');
+      input.down = held.has('KeyS') || held.has('ArrowDown');
+      input.attack = held.has('KeyJ');
     };
-    const GAME = new Set([...Object.keys(KEYS), ...JUMP, 's', 'arrowdown', 'j']);
+    const GAME = new Set([...Object.keys(KEYS), ...JUMP, 'KeyS', 'ArrowDown', 'KeyJ']);
     addEventListener('keydown', (e) => {
       if (!control || e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement) || document.querySelector('dialog[open]')) return;
-      const k = e.key.toLowerCase();
-      if (k === 'escape') { held.clear(); setControl(false); return; }
+      const k = e.code;
+      if (k === 'Escape') { held.clear(); setControl(false); return; }
       if (!GAME.has(k)) return;
       // W, Space and the arrows would scroll the page; while he is played they are the game's
       if (JUMP.includes(k) && !e.repeat) input.pressed = true;
-      held.add(k); sync(); e.preventDefault();
-    });
-    addEventListener('keyup', (e) => { held.delete(e.key.toLowerCase()); sync(); });
+      if (!e.repeat) ownScroll = false;
+      held.add(k); sync(); e.preventDefault(); e.stopImmediatePropagation();
+    }, true);
+    addEventListener('keyup', (e) => { held.delete(e.code); sync(); });
     addEventListener('blur', () => { held.clear(); sync(); });
 
     new IntersectionObserver(([e]) => {
