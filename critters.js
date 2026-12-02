@@ -514,11 +514,33 @@
   // hat's brim sits on row brim, centred on column cx
   const HAT_FIT = { merchant: { clip: 10, brim: 11, cx: 20 }, traveller: { clip: 0, brim: 8, cx: 17 } };
   const hatOn = () => !!(SEASON && SEASON.hats && img[SEASON.hats]);
-  // Han Li's green flying sword hovers behind his shoulder, rising and falling
-  function drawSword(w, t) {
+  // Han Li's Green Bamboo Bee Cloud Swords circle him, as they do when he sets them flying: a ring
+  // seen a little from above, the swords behind him drawn before him and the ones in front after,
+  // each pointing the way it flies and shortened as it turns toward or away from the eye, with a faint trail
+  const SWORDS = 8;
+  function drawSwords(w, t, front) {
     const s = img.sword; if (!s) return;
-    draw(gctx, 'sword', 0, w.x - w.dir * 9 * G, GH - 46 * G + Math.sin(t / 420) * 2 * G, w.dir < 0, G);
+    const cx = w.x, cy = GH - 14 * G - w.h, rx = 30 * G, ry = 8 * G;
+    for (let i = 0; i < SWORDS; i++) {
+      for (let k = 2; k >= 0; k--) {
+        const a = t / 650 + i * 2 * Math.PI / SWORDS - k * 0.12;
+        if ((Math.sin(a) > 0) !== front) continue;
+        const x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a) - 8 * G;
+        gctx.save();
+        gctx.globalAlpha = k ? 0.25 / k : 1;
+        gctx.translate(snap(gctx, x), snap(gctx, y));
+        // the ring is flat, seen from the side: a sword at either end points at or away from the eye,
+        // so it is drawn shorter, not turned upright; its slight tilt follows the ring
+        const vx = -Math.sin(a), along = Math.max(0.3, Math.abs(vx));
+        gctx.scale(vx < 0 ? -1 : 1, 1);
+        gctx.rotate(Math.atan2(ry * Math.cos(a), rx) * (vx < 0 ? -1 : 1) * 0.6);
+        const z = G;
+        gctx.drawImage(s.im, 0, 0, s.w, s.h, -s.w * z * along / 2, -s.h * z / 2, s.w * z * along, s.h * z);
+        gctx.restore();
+      }
+    }
   }
+
 
   // the holiday's props stand on the grass, spread along it, away from the edges
   let props = [];
@@ -817,8 +839,9 @@
       for (const w of walkers) {
         if (w !== talking) stepWalker(w, dt);
         if (w.x < c - 80 || w.x > c + GW + 80) continue;
+        if (w.key === 'hanli') drawSwords(w, t, false);
         drawWalker(w);
-        if (w.key === 'hanli') drawSword(w, t);
+        if (w.key === 'hanli') drawSwords(w, t, true);
       }
       for (let i = hearts.length - 1; i >= 0; i--) {
         const h = hearts[i]; h.life -= dt; h.y -= 30 * dt;
