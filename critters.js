@@ -429,6 +429,7 @@
   let treeCam = null;
   function moveTrees() {
     const c = camX(); treeCam = c;
+    if (terrainWorld) terrainWorld.setAttribute('transform', `translate(${-c} 0)`);
     for (const t of document.querySelectorAll('.tree')) {
       if (t.wx === undefined) continue;
       const x = t.wx - c;
@@ -805,7 +806,7 @@
     if (groundOn) {
       stepPlayer(dt, ceilingOf());
       const c = camX();
-      if (c !== treeCam) { moveTrees(); if (terrainWorld) terrainWorld.setAttribute('transform', `translate(${-c} 0)`); }
+      if (c !== treeCam) moveTrees();
       gctx.clearRect(0, 0, GW, GH);
       gctx.save(); gctx.translate(-c, 0);
       drawProps();
@@ -837,7 +838,7 @@
     });
     gctx.clearRect(0, 0, GW, GH);
     gctx.save(); gctx.translate(-camX(), 0);
-    if (terrainWorld) terrainWorld.setAttribute('transform', `translate(${-camX()} 0)`);
+    moveTrees();
     drawProps();
     walkers.forEach((w) => { drawWalker(w); if (HATTED.has(w.key)) drawHat(w.key, w, w.x, GH - w.h + 3, (w.dir > 0) !== !!w.facesRight); });
     gctx.restore();
@@ -858,7 +859,7 @@
     if (wide && SEASON && SEASON.kites) for (const k of SEASON.kites) fliers.push(makeKite(k));
     fliers.forEach(place);
     makeWalkers();
-    player.x = cam + GW * 0.3; player.biome = BIOME(player.x);
+    player.x = cam + GW * 0.4; player.biome = BIOME(player.x);
     // the page can grow after fonts load; keep the trees rooted on the grass
     new ResizeObserver(plantTrees).observe(document.body);
 

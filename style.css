@@ -638,3 +638,10 @@ a.pub-title:active { color: var(--color-ink); }
 .wm-place:focus-visible { outline: 2px solid var(--color-hud-text); outline-offset: 2px; }
 .wm-total { position: absolute; left: var(--space-md); top: var(--space-md); margin: 0; font-size: var(--text-sm); }
 @media (prefers-reduced-motion: reduce) { .wm-where { transition: none; } }
+
+/* the footer hint names keys where there is a keyboard, taps where there is only a touch screen */
+.hint-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .hint-keys { display: none; }
+  .hint-touch { display: inline; }
+}
