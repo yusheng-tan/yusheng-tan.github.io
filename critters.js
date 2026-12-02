@@ -474,6 +474,12 @@
       const top = w.speed * G;
       const want = w.moving ? top * w.dir : 0;
       w.vx += (want - w.vx) * Math.min(1, dt * 5);
+      if (w.guest && w.moving) {
+        for (const o of walkers) {
+          if (o === w || !o.guest || Math.abs(o.x - w.x) > 24 * G || Math.sign(o.x - w.x) !== w.dir) continue;
+          w.dir = -w.dir; w.vx *= 0.3; break;
+        }
+      }
       w.x += w.vx * dt;
       w.dist += Math.abs(w.vx * dt);
     }
@@ -562,8 +568,8 @@
   // 6.75 builds at a fifth of the run acceleration; jump 5.01 px/tick held for 15 ticks against 0.4
   // gravity; flight once the jump ends, for the Starboard's 180 ticks plus the boots' 42, at its
   // rise rates, its 8 px/tick air speed and 4.5x air acceleration, 16 px/tick hovering, and a glide
-  // at a third of gravity once the flight time is spent. Click him to play: A and D run, W (or Space)
-  // jumps and, held, flies, S hovers, J swings the Zenith, Esc lets go; a click on the grass walks there.
+  // at a third of gravity once the flight time is spent. Click him to play: ← → run, ↑ (or W)
+  // jumps and, held, flies, ↓ hovers, Space (or J) swings the Zenith, Esc lets go; a click on the grass walks there.
   const TS = {
     run: 3 * 1.08, acc: 0.08 * 1.08, slow: 0.2, sprint: 6.75,
     jump: 5.01, jumpTicks: 15, gravity: 0.4, fall: 10, wing: 180 + 42,
@@ -665,9 +671,10 @@
       if (d.life <= 0) dust.splice(i, 1);
     }
     for (let i = blades.length - 1; i >= 0; i--) { blades[i].t += dt / 0.55; if (blades[i].t >= 1) blades.splice(i, 1); }
-    // the view keeps the player in its middle third
-    const sx = p.x - cam;
-    if (sx < GW * 0.33) cam = p.x - GW * 0.33; else if (sx > GW * 0.67) cam = p.x - GW * 0.67;
+    // he goes anywhere across the window; the view only moves on when he nears either edge, so he
+    // is never held in a box in the middle of it
+    const sx = p.x - cam, edge = Math.max(70 * G, GW * 0.1);
+    if (sx < edge) cam = p.x - edge; else if (sx > GW - edge) cam = p.x - (GW - edge);
     cam = Math.max(0, Math.min(WW - GW, cam));
     const b = BIOME(p.x);
     if (b !== p.biome) {
@@ -686,7 +693,7 @@
   let control = false;
   const chip = document.createElement('p');
   chip.className = 'control-chip'; chip.hidden = true; chip.setAttribute('role', 'status');
-  chip.textContent = 'Playing as Joy Boy. A and D run, W jumps and flies, S hovers, J swings the Zenith. Esc to stop.';
+  chip.textContent = 'Playing as Joy Boy. ← → run, ↑ jumps and flies, ↓ hovers, Space swings the Zenith. Esc to stop.';
   document.body.appendChild(chip);
   function setControl(on) {
     control = on; chip.hidden = !on;
@@ -810,7 +817,7 @@
   box.className = 'talk'; box.hidden = true; box.setAttribute('role', 'status');
   box.innerHTML = '<p class="talk-name"></p><p class="talk-line"></p><button class="talk-close" type="button">Close</button>';
   ground.parentElement.appendChild(box);
-  let talking = null;
+  let talking = null, hovered = null;
   function talk(w) {
     talking = w; w.moving = false; w.vx = 0; w.timer = 6;
     w.dir = player.x > w.x ? 1 : -1;
@@ -822,6 +829,8 @@
   }
   function placeBox() {
     if (!talking) return;
+    const sx = talking.x - camX();
+    if (sx < -20 || sx > GW + 20) { hush(); return; }
     const s = img[talking.key];
     box.style.left = Math.round(Math.max(150, Math.min(GW - 150, talking.x - camX()))) + 'px';
     box.style.setProperty('--lift', Math.round(s.h * G + 6) + 'px');
@@ -859,6 +868,13 @@
         gctx.globalAlpha = Math.min(1, h.life * 2);
         draw(gctx, 'heart', 0, h.x, h.y, false, G);
         gctx.globalAlpha = 1;
+      }
+      // the name of whoever is under the mouse, over their head
+      if (hovered && NAMES[hovered.key] && img[hovered.key]) {
+        const hx = Math.round(hovered.x), hy = Math.round(GH + 3 - hovered.h - img[hovered.key].h * G - 2);
+        gctx.font = nameFont; gctx.textAlign = 'center'; gctx.textBaseline = 'bottom';
+        gctx.fillStyle = nameShadow; gctx.fillText(NAMES[hovered.key], hx + 1, hy + 1);
+        gctx.fillStyle = nameColour; gctx.fillText(NAMES[hovered.key], hx, hy);
       }
       gctx.restore();
       if (talking) placeBox();
@@ -907,51 +923,81 @@
     });
     if (still) { drawStill(); return; }
 
-    // click or tap the ground: a town NPC there talks; a critter there jumps with a heart; anywhere
-    // else on the grass, the player walks to the spot. Links and the changelog keep their clicks.
+    // click or tap someone: Joy Boy is played (or, on a touch screen, jumps); a townsperson talks; a
+    // critter hops with a heart. A click on the bare grass walks him there. Each is found by the box
+    // it is drawn in, so the one under the pointer is the one that answers. Clicks, not presses, so
+    // a finger that starts a scroll on the grass does nothing. Links and the changelog keep theirs.
     // the townsfolk stand above the grass, over the page's empty margin, so a click there counts too
     const blank = (el) => el === document.body || el === document.documentElement || el.matches('main, .container');
-    addEventListener('pointerdown', (e) => {
-      if (e.target.closest('a, button, summary, details, dialog, .talk')) return;
-      const top = ground.parentElement.getBoundingClientRect().top; // the grass line
-      const onGround = ground.parentElement.contains(e.target);
-      const overGrass = blank(e.target) && e.clientY > top - 64 * G && e.clientY < top + 12;
-      if (!onGround && !overGrass) return;
-      const x = e.clientX - ground.getBoundingClientRect().left + camX();
-      let near = null, best = 34 * G;
-      for (const w of walkers) { const d = Math.abs(w.x - x); if (d < best) { best = d; near = w; } }
-      if (near && LINES[near.key]) { talk(near); return; }
-      if (near && best < 20 * G) { jump(near, 440, near.vx * 0.5); hearts.push({ x: near.x, y: GH - 110 * G / 1.5, life: 1.2 }); return; }
-      if (talking) hush();
-      player.target = x;
-    });
-    // a click on Joy Boy, wherever he is, takes control of him (or gives it back); a tap on a touch
-    // screen, where there are no keys, makes him jump
-    addEventListener('pointerdown', (e) => {
-      if (!pctx) return;
-      const s = img.player; if (!s) return;
+    const free = (el) => !el.closest('a, button, summary, details, dialog, .talk, input, textarea, select');
+    function onPlayer(x, y) {
+      const s = img.player; if (!s || !pctx) return false;
       const sx = ground.getBoundingClientRect().left - camX() + player.x;
       const foot = groundTop() + GH + 3 - player.h;
-      const hit = Math.abs(e.clientX - sx) < 12 * G && e.clientY < foot + 4 && e.clientY > foot - s.h * G - 14;
-      if (!hit) return;
-      e.preventDefault(); e.stopImmediatePropagation();
-      if (e.pointerType === 'touch') { if (player.h <= 0) player.auto = TS.jumpTicks + 1; return; }
-      setControl(!control);
-    }, true);
+      return Math.abs(x - sx) < 12 * G && y < foot + 4 && y > foot - s.h * G - 14;
+    }
+    function spriteAt(x, y) {
+      const r = ground.getBoundingClientRect(), c = camX();
+      let hit = null, best = Infinity;
+      for (const w of walkers) {
+        const s = img[w.key]; if (!s) continue;
+        const sx = r.left + w.x - c, half = Math.max(s.w * G * 0.36, 9 * G);
+        const foot = r.top + GH + 3 - w.h;
+        if (Math.abs(x - sx) > half || y > foot + 6 || y < foot - s.h * G - 4) continue;
+        const d = Math.abs(x - sx) + (LINES[w.key] ? 0 : 8);   // someone who talks wins a near tie
+        if (d < best) { best = d; hit = w; }
+      }
+      return hit;
+    }
+    const reachable = (e) => {
+      const top = ground.parentElement.getBoundingClientRect().top;  // the grass line
+      return ground.parentElement.contains(e.target) || (blank(e.target) && e.clientY > top - 90 * G && e.clientY < top + 12);
+    };
+    let pointerKind = 'mouse';
+    addEventListener('pointerdown', (e) => { pointerKind = e.pointerType || 'mouse'; }, true);
+    addEventListener('click', (e) => {
+      if (!free(e.target)) return;
+      if (onPlayer(e.clientX, e.clientY)) {
+        e.preventDefault();
+        if (pointerKind === 'touch') { if (player.h <= 0) player.auto = TS.jumpTicks + 1; }
+        else setControl(!control);
+        return;
+      }
+      if (!reachable(e)) return;
+      const w = spriteAt(e.clientX, e.clientY);
+      if (w && LINES[w.key]) { talk(w); return; }
+      if (w) { jump(w, 440, w.vx * 0.5); hearts.push({ x: w.x, y: GH - 110 * G / 1.5, life: 1.2 }); return; }
+      if (!ground.parentElement.contains(e.target)) return;   // only the grass itself is walked to
+      if (talking) hush();
+      if (!control) player.target = e.clientX - ground.getBoundingClientRect().left + camX();
+    });
+    // with a mouse, the pointer turns to a hand over anyone who answers a click, and their name shows
+    // over their head, as the game shows it on hover
+    let pendingMove = null;
+    addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      if (!pendingMove) requestAnimationFrame(() => {
+        const m = pendingMove; pendingMove = null;
+        const ok = free(m.target) && (onPlayer(m.x, m.y) || reachable(m));
+        hovered = ok && !onPlayer(m.x, m.y) ? spriteAt(m.x, m.y) : null;
+        document.documentElement.classList.toggle('over-someone', ok && (!!hovered || onPlayer(m.x, m.y)));
+      });
+      pendingMove = { x: e.clientX, y: e.clientY, clientY: e.clientY, target: e.target };
+    }, { passive: true });
     // keys walk the player while the ground is on screen and nothing else wants them
     const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
     const held = new Set();
     // keys by where they sit on the keyboard (e.code), so they still work while a Chinese or other
     // input method is on, when e.key reads 'Process'
     const KEYS = { KeyA: -1, ArrowLeft: -1, KeyD: 1, ArrowRight: 1 };
-    const JUMP = ['KeyW', 'Space', 'ArrowUp'];
+    const JUMP = ['KeyW', 'ArrowUp'];
     const sync = () => {
       input.dir = Math.sign([...held].reduce((a, h) => a + (KEYS[h] || 0), 0));
       input.jump = JUMP.some((k) => held.has(k));
       input.down = held.has('KeyS') || held.has('ArrowDown');
-      input.attack = held.has('KeyJ');
+      input.attack = held.has('KeyJ') || held.has('Space');
     };
-    const GAME = new Set([...Object.keys(KEYS), ...JUMP, 'KeyS', 'ArrowDown', 'KeyJ']);
+    const GAME = new Set([...Object.keys(KEYS), ...JUMP, 'KeyS', 'ArrowDown', 'KeyJ', 'Space']);
     addEventListener('keydown', (e) => {
       if (!control || e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement) || document.querySelector('dialog[open]')) return;
       const k = e.code;

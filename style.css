@@ -420,6 +420,10 @@ a.pub-title:active { color: var(--color-ink); }
   box-shadow: 0 0 0 2px var(--color-talk-edge);
   font-size: var(--text-sm); line-height: 1.45; text-shadow: 1px 1px 0 var(--color-hud-outline);
 }
+@keyframes talk-in { from { opacity: 0; transform: translateY(4px); } }
+.talk:not([hidden]) { animation: talk-in var(--dur-micro, 120ms) var(--ease-out, ease-out); }
+@media (prefers-reduced-motion: reduce) { .talk:not([hidden]) { animation: none; } }
+.over-someone, .over-someone * { cursor: pointer; }
 .talk-name { margin: 0 0 var(--space-2xs); font-weight: 800; color: var(--color-talk-name); }
 .talk-line { margin: 0; }
 .talk-close {

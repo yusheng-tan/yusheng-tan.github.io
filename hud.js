@@ -206,7 +206,9 @@
     if (!apis.length) return;
     // opening the site once with ?me marks a browser as the owner's
     let counted = true;
-    try {
+    // a local preview never counts, only the published site
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    if (!local) try {
       if (new URLSearchParams(location.search).has('me')) localStorage.setItem('owner', '1');
       counted = !!localStorage.getItem('owner') || !!sessionStorage.getItem('counted');
     } catch (e) { /* storage blocked: only read the counts */ }
