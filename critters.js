@@ -37,25 +37,6 @@
   });
   const load = [...Object.entries(SHEETS).map(([key, [frames, file]]) => sheetLoad('critters', key, frames, file)),
     ...Object.entries(WORLD).map(([key, [frames, file]]) => sheetLoad('world', key, frames, file))];
-  // where a sprite's opaque pixels start and sit, for putting a hat on a head: top row, its
-  // centre column, and the bottom row (frame 0, in texture pixels)
-  const bounds = {};
-  function boundsOf(key) {
-    if (bounds[key]) return bounds[key];
-    const s = img[key]; if (!s) return null;
-    const c = document.createElement('canvas'); c.width = s.w; c.height = s.h;
-    const g = c.getContext('2d'); g.drawImage(s.im, 0, 0, s.w, s.h, 0, 0, s.w, s.h);
-    const a = g.getImageData(0, 0, s.w, s.h).data;
-    let top = -1, bottom = 0, sum = 0, n = 0;
-    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
-      if (!a[(y * s.w + x) * 4 + 3]) continue;
-      if (top < 0) top = y;
-      bottom = y;
-      if (y < top + 6) { sum += x; n++; }
-    }
-    return (bounds[key] = { top: Math.max(0, top), bottom, cx: n ? sum / n : s.w / 2 });
-  }
-
   // the canvases hold one pixel per art pixel and the browser scales them up crisp, so a frame
   // fills `px` squared fewer pixels than the screen shows (16 times fewer at 4x)
   function fit(cv, w, h, px) {
@@ -78,13 +59,14 @@
   const snap = (g, v) => Math.round(v / g.px) * g.px;
 
   // draw frame `i` of a sheet centred on (x, y); `right` mirrors it to face right
-  function draw(g, key, i, x, y, right, scale = 1) {
+  function draw(g, key, i, x, y, right, scale = 1, crop = 0) {
     const s = img[key]; if (!s) return;
     const w = s.w * scale, h = s.h * scale;
     g.save();
     g.translate(snap(g, x), snap(g, y));
     if (right) g.scale(-1, 1);
-    g.drawImage(s.im, (i % s.frames) * s.w, 0, s.w, s.h, -Math.round(s.w / 2) * scale, -Math.round(s.h / 2) * scale, w, h);
+    // crop leaves off the top rows, for a holiday hat that takes the place of the sprite's own
+    g.drawImage(s.im, (i % s.frames) * s.w, crop, s.w, s.h - crop, -Math.round(s.w / 2) * scale, (crop - Math.round(s.h / 2)) * scale, w, h - crop * scale);
     g.restore();
   }
 
@@ -512,25 +494,26 @@
     // single-frame pets bob a pixel with each step
     const bob = w.bob && Math.abs(w.vx) > 3 ? (Math.floor(w.dist / (w.stride * G)) % 2) * G : 0;
     // feet rest on the grass line at the bottom of the canvas
-    draw(gctx, w.key, frameOf(w), w.x, GH - s.h * G / 2 - w.h - bob + 3, (w.dir > 0) !== !!w.facesRight, G);
+    const fit = hatOn() && HAT_FIT[w.key];
+    const mirrored = (w.dir > 0) !== !!w.facesRight;
+    const top = GH - s.h * G - w.h - bob + 3;
+    draw(gctx, w.key, frameOf(w), w.x, top + s.h * G / 2, mirrored, G, fit ? fit.clip : 0);
     gctx.globalAlpha = 1;
+    if (fit) {
+      // the hat's brim on the given row, centred on the head; its tip hangs back, away from the face
+      const h = img[SEASON.hats];
+      const cx = w.x + (mirrored ? -1 : 1) * (fit.cx + 0.5 - s.w / 2) * G;
+      draw(gctx, SEASON.hats, 0, cx, top + (fit.brim + 1) * G - h.h * G / 2, w.dir < 0, G);
+    }
   }
 
 
   // ── hats, props, the player and talk ──
-  // a hat sits on a head: the hat's lowest row a few pixels into the top of the head, centred on it
-  function drawHat(key, w, x, footY, right) {
-    const hat = SEASON && SEASON.hats; if (!hat || !img[hat]) return;
-    const s = img[key], b = boundsOf(key), hb = boundsOf(hat), h = img[hat];
-    if (!s || !b || !hb) return;
-    const top = footY - s.h * G + b.top * G;                 // the head's top row on the canvas
-    const headX = x + (right ? -1 : 1) * (b.cx - s.w / 2) * G;
-    const sink = key === 'player' ? 7 : 9;                   // how far down the head the hat comes
-    const cy = top + sink * G - hb.bottom * G + h.h * G / 2;
-    const cx = headX - (right ? -1 : 1) * (hb.cx - h.w / 2) * G;
-    draw(gctx, hat, 0, cx, cy, right, G);
-  }
-  const HATTED = new Set(['merchant', 'traveller']);
+  // a holiday hat goes on the two merchants, measured on their first frame (texture pixels, as the
+  // art faces): the Merchant's own hat and feather are left off (rows above clip) and the holiday
+  // hat's brim sits on row brim, centred on column cx
+  const HAT_FIT = { merchant: { clip: 10, brim: 11, cx: 20 }, traveller: { clip: 0, brim: 8, cx: 17 } };
+  const hatOn = () => !!(SEASON && SEASON.hats && img[SEASON.hats]);
   // Han Li's green flying sword hovers behind his shoulder, rising and falling
   function drawSword(w, t) {
     const s = img.sword; if (!s) return;
@@ -557,8 +540,8 @@
   // 6.75 builds at a fifth of the run acceleration; jump 5.01 px/tick held for 15 ticks against 0.4
   // gravity; flight once the jump ends, for the Starboard's 180 ticks plus the boots' 42, at its
   // rise rates, its 8 px/tick air speed and 4.5x air acceleration, 16 px/tick hovering, and a glide
-  // at a third of gravity once the flight time is spent. A and D run, Space jumps and flies, W
-  // boosts upward, S with Space hovers, J swings the Zenith; a click on the grass walks there.
+  // at a third of gravity once the flight time is spent. Click him to play: A and D run, W (or Space)
+  // jumps and, held, flies, S hovers, J swings the Zenith, Esc lets go; a click on the grass walks there.
   const TS = {
     run: 3 * 1.08, acc: 0.08 * 1.08, slow: 0.2, sprint: 6.75,
     jump: 5.01, jumpTicks: 15, gravity: 0.4, fall: 10, wing: 180 + 42,
@@ -674,7 +657,27 @@
   }
   // where the grass is on screen, and how high the player may fly (to just under the top of the window)
   const groundTop = () => ground.getBoundingClientRect().top;
-  const ceilingOf = () => Math.max(0, groundTop() + GH + 3 - 62 * G - 8);
+  // he may fly as high as the top of the page
+  const ceilingOf = () => Math.max(0, groundTop() + scrollY + GH + 3 - 62 * G - 8);
+  // control: off until the player is clicked; then the keys are the game's, and the page scrolls
+  // to keep him in the middle of the window as he flies up and down it
+  let control = false;
+  const chip = document.createElement('p');
+  chip.className = 'control-chip'; chip.hidden = true; chip.setAttribute('role', 'status');
+  chip.textContent = 'Playing as Joy Boy. A and D run, W jumps and flies, S hovers, J swings the Zenith. Esc to stop.';
+  document.body.appendChild(chip);
+  function setControl(on) {
+    control = on; chip.hidden = !on;
+    if (!on) { input.dir = 0; input.jump = input.down = input.up = input.attack = false; }
+    if (on) player.target = null;
+  }
+  function follow(dt) {
+    const foot = groundTop() + GH + 3 - player.h, VHh = innerHeight;
+    const lo = VHh * 0.3, hi = VHh * 0.72;
+    let d = 0;
+    if (foot - 50 * G < lo) d = foot - 50 * G - lo; else if (foot > hi) d = foot - hi;
+    if (d) window.scrollTo({ top: scrollY + d * Math.min(1, dt * 10), behavior: 'instant' });
+  }
   // the Zenith's handle sits at (3, 52) in its texture; its blade points up and to the right
   function drawZenith(g, x, y, angle, alpha, k = 0.75) {
     const s = img.zenith; if (!s) return;
@@ -687,7 +690,7 @@
   function drawPlayer() {
     const p = player, g = pctx; if (!g) return;
     g.clearRect(0, 0, innerWidth, innerHeight);
-    if (!groundOn && !still) return;
+    if (!groundOn && !control && p.h <= 0 && !still) return;
     const ox = ground.getBoundingClientRect().left - camX();
     const foot = groundTop() + GH + 3 - p.h;
     // dust behind
@@ -803,8 +806,9 @@
     for (const f of fliers) { stepFlier(f, dt, t); drawFlier(f); }
     stepFireworks(dt, t); drawFireworks();
     stepSpecks(dt, t); drawSpecks();
+    const live = control || player.h > 0 || groundOn;
+    if (live) { stepPlayer(dt, ceilingOf()); if (control) follow(dt); }
     if (groundOn) {
-      stepPlayer(dt, ceilingOf());
       const c = camX();
       if (c !== treeCam) moveTrees();
       gctx.clearRect(0, 0, GW, GH);
@@ -814,7 +818,6 @@
         if (w !== talking) stepWalker(w, dt);
         if (w.x < c - 80 || w.x > c + GW + 80) continue;
         drawWalker(w);
-        if (HATTED.has(w.key)) drawHat(w.key, w, w.x, GH - w.h + 3, (w.dir > 0) !== !!w.facesRight);
         if (w.key === 'hanli') drawSword(w, t);
       }
       for (let i = hearts.length - 1; i >= 0; i--) {
@@ -825,9 +828,9 @@
         gctx.globalAlpha = 1;
       }
       gctx.restore();
-      drawPlayer();
       if (talking) placeBox();
     }
+    if (live) drawPlayer();
     requestAnimationFrame(frame);
   }
   function drawStill() {
@@ -840,7 +843,7 @@
     gctx.save(); gctx.translate(-camX(), 0);
     moveTrees();
     drawProps();
-    walkers.forEach((w) => { drawWalker(w); if (HATTED.has(w.key)) drawHat(w.key, w, w.x, GH - w.h + 3, (w.dir > 0) !== !!w.facesRight); });
+    walkers.forEach((w) => drawWalker(w));
     gctx.restore();
     drawPlayer();
   }
@@ -881,28 +884,40 @@
       if (near && LINES[near.key]) { talk(near); return; }
       if (near && best < 20 * G) { jump(near, 440, near.vx * 0.5); hearts.push({ x: near.x, y: GH - 110 * G / 1.5, life: 1.2 }); return; }
       if (talking) hush();
-      // a tap on the player is a jump, for phones without keys
-      if (Math.abs(x - player.x) < 14 * G && player.h <= 0) { player.auto = TS.jumpTicks + 1; return; }
       player.target = x;
     });
+    // a click on Joy Boy, wherever he is, takes control of him (or gives it back); a tap on a touch
+    // screen, where there are no keys, makes him jump
+    addEventListener('pointerdown', (e) => {
+      if (!pctx) return;
+      const s = img.player; if (!s) return;
+      const sx = ground.getBoundingClientRect().left - camX() + player.x;
+      const foot = groundTop() + GH + 3 - player.h;
+      const hit = Math.abs(e.clientX - sx) < 12 * G && e.clientY < foot + 4 && e.clientY > foot - s.h * G - 14;
+      if (!hit) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (e.pointerType === 'touch') { if (player.h <= 0) player.auto = TS.jumpTicks + 1; return; }
+      setControl(!control);
+    }, true);
     // keys walk the player while the ground is on screen and nothing else wants them
     const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
     const held = new Set();
     const KEYS = { a: -1, arrowleft: -1, d: 1, arrowright: 1 };
+    const JUMP = ['w', ' ', 'arrowup'];
     const sync = () => {
       input.dir = Math.sign([...held].reduce((a, h) => a + (KEYS[h] || 0), 0));
-      input.jump = held.has(' ');
-      input.up = held.has('w') || held.has('arrowup');
+      input.jump = JUMP.some((k) => held.has(k));
       input.down = held.has('s') || held.has('arrowdown');
       input.attack = held.has('j');
     };
-    const GAME = new Set([...Object.keys(KEYS), ' ', 'w', 'arrowup', 's', 'arrowdown', 'j']);
+    const GAME = new Set([...Object.keys(KEYS), ...JUMP, 's', 'arrowdown', 'j']);
     addEventListener('keydown', (e) => {
-      if (!groundOn || e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement) || document.querySelector('dialog[open]')) return;
+      if (!control || e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement) || document.querySelector('dialog[open]')) return;
       const k = e.key.toLowerCase();
+      if (k === 'escape') { held.clear(); setControl(false); return; }
       if (!GAME.has(k)) return;
-      // Space and the arrows would scroll the page; on the ground they are the game's
-      if (k === ' ' && !e.repeat) input.pressed = true;
+      // W, Space and the arrows would scroll the page; while he is played they are the game's
+      if (JUMP.includes(k) && !e.repeat) input.pressed = true;
       held.add(k); sync(); e.preventDefault();
     });
     addEventListener('keyup', (e) => { held.delete(e.key.toLowerCase()); sync(); });
@@ -910,7 +925,7 @@
 
     new IntersectionObserver(([e]) => {
       groundOn = e.isIntersecting;
-      if (!groundOn) { gctx.clearRect(0, 0, GW, GH); pctx.clearRect(0, 0, innerWidth, innerHeight); held.clear(); sync(); }
+      if (!groundOn) gctx.clearRect(0, 0, GW, GH);
     }, { rootMargin: '200px 0px' }).observe(ground.parentElement);
 
     requestAnimationFrame(frame);

@@ -53,7 +53,7 @@
       { key: 'july4', garland: 'streamer-blue', name: 'Independence Day', on: day(y, 7, 4), before: 4, after: 1, fireworks: ['#ff4d4d', '#f6f3ec', '#4da6ff'], props: ['flag', 'flag', 'flag'] },
       { key: 'labor', garland: 'streamer-blue', name: 'Labor Day', on: nth(y, 9, 1, 1), before: 2, after: 0, props: ['flag'] },
       { key: 'national', hang: 'chinese-lantern', name: 'National Day', on: day(y, 10, 1), before: 0, after: 6, fireworks: ['#ff4d4d', '#ffcf3a'], props: ['chinese-lantern'] },
-      { key: 'halloween', hang: 'hanging-jack', name: 'Halloween', on: day(y, 10, 31), before: 13, after: 0, props: ['jack-o-lantern', 'jack-o-lantern', 'jack-o-lantern'], hats: 'witch-hat' },
+      { key: 'halloween', hang: 'hanging-jack', name: 'Halloween', on: day(y, 10, 31), before: 13, after: 0, props: ['jack-o-lantern', 'jack-o-lantern', 'jack-o-lantern'] },
       { key: 'thanksgiving', hang: 'hanging-jack', name: 'Thanksgiving', on: nth(y, 11, 4, 4), before: 6, after: 1, props: ['roasted-bird', 'pumpkin-pie', 'jack-o-lantern'], fall: 'leaf' },
       { key: 'christmas', garland: 'lights', hang: 'holly', name: 'Christmas', on: day(y, 12, 25), before: 24, after: 5, props: ['present', 'party-present', 'present'], hats: 'santa-hat' },
     ];
