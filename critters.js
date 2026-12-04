@@ -563,9 +563,26 @@
 
   // the holiday's props stand on the grass, spread along it, away from the edges
   let props = [];
+  // anything taller than the gap under the last panel (the Christmas trees) stands beside the
+  // panels, left and right in turn, so it never covers them; the rest spread across the opening view
   function placeProps() {
     const list = (SEASON && SEASON.props) || [];
-    props = list.map((key, i) => ({ key, x: WW / 3 + GW * (0.12 + 0.76 * (i + 0.5) / list.length) + (i % 2 ? 24 : -24) }));
+    const panels = [...document.querySelectorAll('main .panel')];
+    const foot = ground.parentElement.getBoundingClientRect();
+    const box = panels.length ? panels[panels.length - 1].getBoundingClientRect() : null;
+    const room = box ? foot.top - box.bottom - 6 : Infinity;
+    const tall = (key) => img[key] && img[key].h * G > room;
+    const low = list.filter((k) => !tall(k));
+    let left = box ? box.left - foot.left - 6 : 0, right = box ? box.right - foot.left + 6 : GW, side = 0;
+    props = list.map((key) => {
+      if (!tall(key)) {
+        const i = low.indexOf(key, 0); low[i] = null;
+        return { key, x: WW / 3 + GW * (0.12 + 0.76 * (i + 0.5) / low.length) + (i % 2 ? 24 : -24) };
+      }
+      const w = img[key].w * G;
+      const x = side++ % 2 ? (right += w) - w / 2 : (left -= w) + w / 2;
+      return { key, x: WW / 3 + x };
+    });
   }
   function drawProps() {
     const tick = still ? 0 : Math.floor(performance.now() / 250);   // the lights change every quarter second, as in the game
