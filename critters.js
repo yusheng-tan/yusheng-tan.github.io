@@ -27,7 +27,9 @@
   // snow at the left end to the desert at the right
   const GUESTS = ['wolverine', 'eleven', 'harry', 'professorx', 'reborn', 'zoro', 'hanli', 'kiki', 'haku', 'rem', 'ram', 'rocket', 'deadpool', 'scofield', 'sheldon', 'chandler', 'daenerys', 'jotaro', 'dio', 'yui', 'goku', 'roshi', 'fengge'];
   for (const k of GUESTS) WORLD[k] = [1, k];
-  if (SEASON) for (const k of [...(SEASON.props || []), ...(SEASON.kites || []), SEASON.hats].filter(Boolean)) WORLD[k] = [1, k];
+  // the game's Christmas trees twinkle: their sheets hold the wiki's four frames side by side
+  const PROP_FRAMES = { 'christmas-tree': 4, 'christmas-tree-lights': 4 };
+  if (SEASON) for (const k of [...(SEASON.props || []), ...(SEASON.kites || []), SEASON.hats].filter(Boolean)) WORLD[k] = [PROP_FRAMES[k] || 1, k];
   const img = {};
   const sheetLoad = (dir, key, frames, file) => new Promise((done) => {
     const im = new Image();
@@ -566,9 +568,10 @@
     props = list.map((key, i) => ({ key, x: WW / 3 + GW * (0.12 + 0.76 * (i + 0.5) / list.length) + (i % 2 ? 24 : -24) }));
   }
   function drawProps() {
+    const tick = still ? 0 : Math.floor(performance.now() / 250);   // the lights change every quarter second, as in the game
     for (const p of props) {
       const s = img[p.key]; if (!s) continue;
-      draw(gctx, p.key, 0, p.x, GH - s.h * G / 2 + 3, false, G);
+      draw(gctx, p.key, tick, p.x, GH - s.h * G / 2 + 3, false, G);
     }
   }
 
