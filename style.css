@@ -455,6 +455,8 @@ a.pub-title:active { color: var(--color-ink); }
 }
 .biome-tag.on { opacity: 1; }
 .foot-hint { font-size: var(--text-xs); color: var(--color-parchment-lo); }
+/* an Easter egg in front of the hint, since that is what the game hidden in the ground is */
+.hint-egg { display: inline-block; vertical-align: -3px; margin-right: var(--space-xs); image-rendering: pixelated; }
 .ground-text {
   position: relative;
   display: flex;
