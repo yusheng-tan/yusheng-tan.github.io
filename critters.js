@@ -25,7 +25,7 @@
   const WORLD = { player: [1, 'player'], board: [1, 'player-board'], zenith: [1, 'zenith'], sword: [1, 'flying-sword'] };
   // the guests who live along the ground, drawn in the game's manner by imgsrc/make_cast.py, from the
   // snow at the left end to the desert at the right
-  const GUESTS = ['wolverine', 'eleven', 'harry', 'professorx', 'reborn', 'zoro', 'hanli', 'kiki', 'haku', 'rem', 'ram', 'rocket', 'deadpool', 'scofield', 'sheldon', 'chandler'];
+  const GUESTS = ['wolverine', 'eleven', 'harry', 'professorx', 'reborn', 'zoro', 'hanli', 'kiki', 'haku', 'rem', 'ram', 'rocket', 'deadpool', 'scofield', 'sheldon', 'chandler', 'daenerys'];
   for (const k of GUESTS) WORLD[k] = [1, k];
   if (SEASON) for (const k of [...(SEASON.props || []), ...(SEASON.kites || []), SEASON.hats].filter(Boolean)) WORLD[k] = [1, k];
   const img = {};
@@ -781,7 +781,13 @@
   };
   const playerName = nameTag('is-player'); playerName.textContent = 'Joy Boy';
   const hoverName = nameTag('is-hover');
-  const placeTag = (el, x, y) => { el.hidden = false; el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`; };
+  // centred over the head, but kept inside the window when he stands at the very end of the world
+  const placeTag = (el, x, y) => {
+    el.hidden = false;
+    const half = el.offsetWidth / 2 + 4;
+    x = Math.max(half, Math.min(innerWidth - half, x));
+    el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+  };
   const css = getComputedStyle(document.documentElement);
   const dustColour = 'rgba(236, 244, 255, 0.9)';
   const starColour = '#ffe48a';
@@ -815,11 +821,13 @@
     deadpool: ['Hi! Yes, I know I’m in a footer. Best cameo on the page.', 'Desert, katanas, red suit. Terrible idea. Love it.'],
     scofield: ['Every plan needs a way out. Here, it’s the bar at the top.', 'The tattoos? A map. Of the footer, mostly.'],
     sheldon: ['You’re in my spot. Kidding. The ground is six screens wide.', 'Statistically, someone clicks me every day. Hello.'],
+    daenerys: ['Daenerys Stormborn of House Targaryen, the First of Her Name.', 'Queen of the Andals and the First Men, Protector of the Seven Kingdoms.',
+      'Khaleesi of the Great Grass Sea.', 'The Unburnt. Breaker of Chains.', 'Mother of Dragons.'],
     chandler: ['Could this footer BE any longer?', 'I make jokes when I’m uncomfortable. And in deserts.'],
   });
   const NAMES = { merchant: 'Merchant', traveller: 'Traveling Merchant', wolverine: 'Wolverine', eleven: 'Eleven', harry: 'Harry Potter',
     professorx: 'Professor X', reborn: 'Reborn', zoro: 'Roronoa Zoro', hanli: 'Han Li', kiki: 'Kiki', haku: 'Haku', rem: 'Rem', ram: 'Ram',
-    rocket: 'Rocket', deadpool: 'Deadpool', scofield: 'Michael Scofield', sheldon: 'Sheldon Cooper', chandler: 'Chandler Bing' };
+    rocket: 'Rocket', deadpool: 'Deadpool', scofield: 'Michael Scofield', sheldon: 'Sheldon Cooper', chandler: 'Chandler Bing', daenerys: 'Daenerys Targaryen' };
   const said = {};
   const box = document.createElement('div');
   box.className = 'talk'; box.hidden = true; box.setAttribute('role', 'status');
