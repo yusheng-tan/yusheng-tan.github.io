@@ -732,7 +732,7 @@
   function drawPlayer() {
     const p = player, g = pctx; if (!g) return;
     g.clearRect(0, 0, innerWidth, innerHeight);
-    if (!groundOn && !control && p.h <= 0 && !still) return;
+    if (!groundOn && !control && p.h <= 0 && !still) { playerName.hidden = true; return; }
     const ox = ground.getBoundingClientRect().left - camX();
     const foot = groundTop() + GH + 3 - p.h;
     // dust behind
@@ -751,10 +751,7 @@
     if (air && img.board) draw(g, 'board', 0, cx + p.dir * 2 * G, cy + 7 * G, p.dir < 0, G);
     else draw(g, 'player', 0, cx, cy, p.dir < 0, G);
     // the player's name over their head, as the game shows it
-    g.font = nameFont; g.textAlign = 'center'; g.textBaseline = 'bottom';
-    const ny = Math.round(cy - s.h * G / 2 - 4);
-    g.fillStyle = nameShadow; g.fillText('Joy Boy', Math.round(cx) + 1, ny + 1);
-    g.fillStyle = nameColour; g.fillText('Joy Boy', Math.round(cx), ny);
+    placeTag(playerName, cx, cy - s.h * G / 2 - 4);
     // the swing: from over the shoulder down to the front, in the hand
     if (p.swing > 0) {
       const k = 1 - p.swing / 18;
@@ -774,10 +771,18 @@
       drawZenith(g, x, y, Math.atan2(dy, dx), Math.min(1, (1 - t) * 3) * 0.8, 0.6);
     }
   }
+  // names over heads are page text in the pixel font, not canvas text: the canvases are drawn one
+  // pixel per art pixel and scaled up, which would smear letters that small
+  const nameTag = (cls) => {
+    const el = document.createElement('span');
+    el.className = `name-tag ${cls}`; el.hidden = true; el.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(el);
+    return el;
+  };
+  const playerName = nameTag('is-player'); playerName.textContent = 'Joy Boy';
+  const hoverName = nameTag('is-hover');
+  const placeTag = (el, x, y) => { el.hidden = false; el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`; };
   const css = getComputedStyle(document.documentElement);
-  const nameFont = `8px ${css.getPropertyValue('--font-display').trim() || 'monospace'}`;
-  const nameColour = css.getPropertyValue('--color-parchment-hi').trim() || '#fff';
-  const nameShadow = css.getPropertyValue('--color-hud-outline').trim() || '#000';
   const dustColour = 'rgba(236, 244, 255, 0.9)';
   const starColour = '#ffe48a';
 
@@ -874,15 +879,14 @@
       }
       // the name of whoever is under the mouse, over their head
       if (hovered && NAMES[hovered.key] && img[hovered.key]) {
-        const hx = Math.round(hovered.x), hy = Math.round(GH + 3 - hovered.h - img[hovered.key].h * G - 2);
-        gctx.font = nameFont; gctx.textAlign = 'center'; gctx.textBaseline = 'bottom';
-        gctx.fillStyle = nameShadow; gctx.fillText(NAMES[hovered.key], hx + 1, hy + 1);
-        gctx.fillStyle = nameColour; gctx.fillText(NAMES[hovered.key], hx, hy);
-      }
+        const r = ground.getBoundingClientRect();
+        hoverName.textContent = NAMES[hovered.key];
+        placeTag(hoverName, r.left + hovered.x - c, r.top + GH + 3 - hovered.h - img[hovered.key].h * G - 2);
+      } else hoverName.hidden = true;
       gctx.restore();
       if (talking) placeBox();
     }
-    if (live) drawPlayer();
+    if (live) drawPlayer(); else playerName.hidden = true;
     requestAnimationFrame(frame);
   }
   function drawStill() {
