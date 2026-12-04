@@ -25,7 +25,7 @@
   const WORLD = { player: [1, 'player'], board: [1, 'player-board'], zenith: [1, 'zenith'], sword: [1, 'flying-sword'] };
   // the guests who live along the ground, drawn in the game's manner by imgsrc/make_cast.py, from the
   // snow at the left end to the desert at the right
-  const GUESTS = ['wolverine', 'eleven', 'harry', 'professorx', 'reborn', 'zoro', 'hanli', 'kiki', 'haku', 'rem', 'ram', 'rocket', 'deadpool', 'scofield', 'sheldon', 'chandler', 'daenerys', 'jotaro', 'dio', 'yui', 'goku', 'roshi', 'fengge'];
+  const GUESTS = ['wolverine', 'eleven', 'harry', 'professorx', 'reborn', 'zoro', 'hanli', 'kiki', 'haku', 'rem', 'ram', 'rocket', 'deadpool', 'scofield', 'sheldon', 'chandler', 'daenerys', 'jotaro', 'dio', 'yui', 'goku', 'roshi', 'fengge', 'yongge', 'xushifu'];
   for (const k of GUESTS) WORLD[k] = [1, k];
   // the game's Christmas trees twinkle: their sheets hold the wiki's four frames side by side
   const PROP_FRAMES = { 'christmas-tree': 4, 'christmas-tree-lights': 4 };
@@ -65,12 +65,12 @@
   const snap = (g, v) => Math.round(v / g.px) * g.px;
 
   // draw frame `i` of a sheet centred on (x, y); `right` mirrors it to face right
-  function draw(g, key, i, x, y, right, scale = 1, crop = 0) {
+  function draw(g, key, i, x, y, right, scale = 1, crop = 0, turn = 1) {
     const s = img[key]; if (!s) return;
     const w = s.w * scale, h = s.h * scale;
     g.save();
     g.translate(snap(g, x), snap(g, y));
-    if (right) g.scale(-1, 1);
+    if (right || turn !== 1) g.scale((right ? -1 : 1) * turn, 1);
     // crop leaves off the top rows, for a holiday hat that takes the place of the sprite's own
     g.drawImage(s.im, (i % s.frames) * s.w, crop, s.w, s.h - crop, -Math.round(s.w / 2) * scale, (crop - Math.round(s.h / 2)) * scale, w, h - crop * scale);
     g.restore();
@@ -446,15 +446,16 @@
   function makeWalkers() {
     const cast = GW < 768 ? CAST.slice(0, 6) : CAST;
     // spread them out along the ground rather than in a clump
-    // Feng Ge stands in the forest the page opens on, a little right of Joy Boy, and keeps near it;
-    // the rest spread along the whole ground
-    const spread = GUESTS.filter((k) => k !== 'fengge');
+    // Feng Ge, Yong Ge and Xu Shifu stand in the forest the page opens on, around Joy Boy, and keep
+    // near it; the rest spread along the whole ground
+    const NEAR = { fengge: 0.62, yongge: 0.82, xushifu: 0.2 };
+    const spread = GUESTS.filter((k) => !(k in NEAR));
     GUESTS.forEach((key) => {
       const i = spread.indexOf(key);
-      const home = key === 'fengge' ? WW / 3 + GW * 0.62 : WW * (0.03 + 0.94 * (i + 0.5) / spread.length);
+      const home = key in NEAR ? WW / 3 + GW * NEAR[key] : WW * (0.03 + 0.94 * (i + 0.5) / spread.length);
       const slow = key === 'professorx' || key === 'reborn';
       walkers.push({ key, kind: 'walker', walk: [0, 1], idle: 0, stride: 6, speed: slow ? 22 : key === 'rocket' ? 55 : 36, go: [1.5, 4], rest: [2, 6],
-        bob: key !== 'professorx', facesRight: true, guest: true, lo: home - GW * (key === 'fengge' ? 0.12 : 0.4), hi: home + GW * (key === 'fengge' ? 0.12 : 0.4),
+        bob: key !== 'professorx', facesRight: true, guest: true, lo: home - GW * (key in NEAR ? 0.08 : 0.4), hi: home + GW * (key in NEAR ? 0.08 : 0.4),
         x: home, dir: Math.random() < 0.5 ? -1 : 1, h: 0, vy: 0, vx: 0, timer: rand(0.5, 3), moving: false, dist: 0, jumps: 0, wobble: 0 });
     });
     cast.forEach((c, i) => walkers.push({ ...c, kind: c.slime ? 'slime' : 'walker', x: WW / 3 + (i + 0.5 + rand(-0.3, 0.3)) * GW * 1.6 / cast.length, dir: Math.random() < 0.5 ? -1 : 1, h: 0, vy: 0, vx: 0, timer: rand(0.5, 3), moving: false, dist: 0, jumps: 0, wobble: 0 }));
@@ -516,7 +517,10 @@
     const fit = hatOn() && HAT_FIT[w.key];
     const mirrored = (w.dir > 0) !== !!w.facesRight;
     const top = GH - s.h * G - w.h - bob + 3;
-    draw(gctx, w.key, frameOf(w), w.x, top + s.h * G / 2, mirrored, G, fit ? fit.clip : 0);
+    // a spin in place: the sprite narrows to its edge and widens again, back to front and round, twice
+    let turn = 1;
+    if (w.spin) { const p = (performance.now() - w.spin) / 1400; if (p >= 1) w.spin = 0; else turn = Math.cos(p * 4 * Math.PI) || 0.01; }
+    draw(gctx, w.key, frameOf(w), w.x, top + s.h * G / 2, mirrored, G, fit ? fit.clip : 0, turn);
     gctx.globalAlpha = 1;
     if (fit) {
       // the hat's brim on the given row, centred on the head; its tip hangs back, away from the face
@@ -855,13 +859,15 @@
     goku: ['Hi, I’m Goku! You look strong. Wanna spar?', 'Kamehame... HA! Oops. Sorry about the cloud.'],
     roshi: ['Kamehameha? I invented it, you know.', 'Train hard, eat well, nap often. That’s the Turtle School way.'],
     fengge: ['这是个好事啊'],
+    yongge: ['360度原地转一圈', '勇哥说餐饮，今天说说这家店'],
+    xushifu: ['老板，办张电话卡吗？流量多，月租便宜', '坐摩的吗？上车，顺便办张电话卡'],
     daenerys: ['Daenerys Stormborn of House Targaryen, the First of Her Name.', 'Queen of the Andals and the First Men, Protector of the Seven Kingdoms.',
       'Khaleesi of the Great Grass Sea.', 'The Unburnt. Breaker of Chains.', 'Mother of Dragons.'],
     chandler: ['Could this footer BE any longer?', 'I make jokes when I’m uncomfortable. And in deserts.'],
   });
   const NAMES = { merchant: 'Merchant', traveller: 'Traveling Merchant', wolverine: 'Wolverine', eleven: 'Eleven', harry: 'Harry Potter',
     professorx: 'Professor X', reborn: 'Reborn', zoro: 'Roronoa Zoro', hanli: 'Han Li', kiki: 'Kiki', haku: 'Haku', rem: 'Rem', ram: 'Ram',
-    rocket: 'Rocket', deadpool: 'Deadpool', scofield: 'Michael Scofield', sheldon: 'Sheldon Cooper', chandler: 'Chandler Bing', daenerys: 'Daenerys Targaryen', jotaro: 'Jotaro Kujo', dio: 'DIO', yui: 'Yui Hirasawa', goku: 'Goku', roshi: 'Master Roshi', fengge: '峰哥' };
+    rocket: 'Rocket', deadpool: 'Deadpool', scofield: 'Michael Scofield', sheldon: 'Sheldon Cooper', chandler: 'Chandler Bing', daenerys: 'Daenerys Targaryen', jotaro: 'Jotaro Kujo', dio: 'DIO', yui: 'Yui Hirasawa', goku: 'Goku', roshi: 'Master Roshi', fengge: '峰哥', yongge: '勇哥', xushifu: '徐师傅' };
   const said = {};
   const box = document.createElement('div');
   box.className = 'talk'; box.hidden = true; box.setAttribute('role', 'status');
@@ -873,7 +879,9 @@
     w.dir = player.x > w.x ? 1 : -1;
     box.querySelector('.talk-name').textContent = NAMES[w.key];
     said[w.key] = (said[w.key] || 0) + 1;
-    box.querySelector('.talk-line').textContent = LINES[w.key][(said[w.key] - 1) % LINES[w.key].length];
+    const said1 = LINES[w.key][(said[w.key] - 1) % LINES[w.key].length];
+    box.querySelector('.talk-line').textContent = said1;
+    if (said1.startsWith('360') && !still) w.spin = performance.now();         // Yong Ge does what he says
     box.hidden = false;
     placeBox();
   }
