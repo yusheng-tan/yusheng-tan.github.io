@@ -25,7 +25,7 @@
   const WORLD = { player: [1, 'player'], board: [1, 'player-board'], zenith: [1, 'zenith'], sword: [1, 'flying-sword'] };
   // the guests who live along the ground, drawn in the game's manner by imgsrc/make_cast.py, from the
   // snow at the left end to the desert at the right
-  const GUESTS = ['wolverine', 'eleven', 'harry', 'professorx', 'reborn', 'zoro', 'hanli', 'kiki', 'haku', 'rem', 'ram', 'rocket', 'deadpool', 'scofield', 'sheldon', 'chandler', 'daenerys', 'jotaro', 'dio', 'yui'];
+  const GUESTS = ['wolverine', 'eleven', 'harry', 'professorx', 'reborn', 'zoro', 'hanli', 'kiki', 'haku', 'rem', 'ram', 'rocket', 'deadpool', 'scofield', 'sheldon', 'chandler', 'daenerys', 'jotaro', 'dio', 'yui', 'goku', 'roshi', 'fengge'];
   for (const k of GUESTS) WORLD[k] = [1, k];
   if (SEASON) for (const k of [...(SEASON.props || []), ...(SEASON.kites || []), SEASON.hats].filter(Boolean)) WORLD[k] = [1, k];
   const img = {};
@@ -440,11 +440,15 @@
   function makeWalkers() {
     const cast = GW < 768 ? CAST.slice(0, 6) : CAST;
     // spread them out along the ground rather than in a clump
-    GUESTS.forEach((key, i) => {
-      const home = WW * (0.03 + 0.94 * (i + 0.5) / GUESTS.length);
+    // Feng Ge stands in the forest the page opens on, a little right of Joy Boy, and keeps near it;
+    // the rest spread along the whole ground
+    const spread = GUESTS.filter((k) => k !== 'fengge');
+    GUESTS.forEach((key) => {
+      const i = spread.indexOf(key);
+      const home = key === 'fengge' ? WW / 3 + GW * 0.62 : WW * (0.03 + 0.94 * (i + 0.5) / spread.length);
       const slow = key === 'professorx' || key === 'reborn';
       walkers.push({ key, kind: 'walker', walk: [0, 1], idle: 0, stride: 6, speed: slow ? 22 : key === 'rocket' ? 55 : 36, go: [1.5, 4], rest: [2, 6],
-        bob: key !== 'professorx', facesRight: true, guest: true, lo: home - GW * 0.4, hi: home + GW * 0.4,
+        bob: key !== 'professorx', facesRight: true, guest: true, lo: home - GW * (key === 'fengge' ? 0.12 : 0.4), hi: home + GW * (key === 'fengge' ? 0.12 : 0.4),
         x: home, dir: Math.random() < 0.5 ? -1 : 1, h: 0, vy: 0, vx: 0, timer: rand(0.5, 3), moving: false, dist: 0, jumps: 0, wobble: 0 });
     });
     cast.forEach((c, i) => walkers.push({ ...c, kind: c.slime ? 'slime' : 'walker', x: WW / 3 + (i + 0.5 + rand(-0.3, 0.3)) * GW * 1.6 / cast.length, dir: Math.random() < 0.5 ? -1 : 1, h: 0, vy: 0, vx: 0, timer: rand(0.5, 3), moving: false, dist: 0, jumps: 0, wobble: 0 }));
@@ -824,13 +828,16 @@
     jotaro: ['Yare yare daze.', 'Ora ora ora! ...Sorry. The squirrel startled me.'],
     dio: ['You expected a guest, but it was me, DIO!', 'ZA WARUDO! Time has stopped. Except for the snail.'],
     yui: ['Gitah and I are practising! Want to hear a song?', 'Tea and cake first, then band practice.'],
+    goku: ['Hi, I’m Goku! You look strong. Wanna spar?', 'Kamehame... HA! Oops. Sorry about the cloud.'],
+    roshi: ['Kamehameha? I invented it, you know.', 'Train hard, eat well, nap often. That’s the Turtle School way.'],
+    fengge: ['这是个好事啊'],
     daenerys: ['Daenerys Stormborn of House Targaryen, the First of Her Name.', 'Queen of the Andals and the First Men, Protector of the Seven Kingdoms.',
       'Khaleesi of the Great Grass Sea.', 'The Unburnt. Breaker of Chains.', 'Mother of Dragons.'],
     chandler: ['Could this footer BE any longer?', 'I make jokes when I’m uncomfortable. And in deserts.'],
   });
   const NAMES = { merchant: 'Merchant', traveller: 'Traveling Merchant', wolverine: 'Wolverine', eleven: 'Eleven', harry: 'Harry Potter',
     professorx: 'Professor X', reborn: 'Reborn', zoro: 'Roronoa Zoro', hanli: 'Han Li', kiki: 'Kiki', haku: 'Haku', rem: 'Rem', ram: 'Ram',
-    rocket: 'Rocket', deadpool: 'Deadpool', scofield: 'Michael Scofield', sheldon: 'Sheldon Cooper', chandler: 'Chandler Bing', daenerys: 'Daenerys Targaryen', jotaro: 'Jotaro Kujo', dio: 'DIO', yui: 'Yui Hirasawa' };
+    rocket: 'Rocket', deadpool: 'Deadpool', scofield: 'Michael Scofield', sheldon: 'Sheldon Cooper', chandler: 'Chandler Bing', daenerys: 'Daenerys Targaryen', jotaro: 'Jotaro Kujo', dio: 'DIO', yui: 'Yui Hirasawa', goku: 'Goku', roshi: 'Master Roshi', fengge: '峰哥' };
   const said = {};
   const box = document.createElement('div');
   box.className = 'talk'; box.hidden = true; box.setAttribute('role', 'status');
