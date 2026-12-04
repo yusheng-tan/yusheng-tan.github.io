@@ -9,6 +9,45 @@
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fireflyColour = getComputedStyle(document.documentElement).getPropertyValue('--color-firefly').trim();
 
+  // at dawn, dusk and night the clouds and trees take the light's colour. A CSS filter would do it,
+  // but on eighteen drifting clouds the browser re-runs the filter for every one on every frame, so
+  // the same colour matrices (the filter functions' own, from the Filter Effects spec) are baked into
+  // the pictures once, and the filter is dropped
+  const TINT = {
+    dawn: [['sepia', 0.2], ['saturate', 1.4], ['hue', -30]],
+    dusk: [['sepia', 0.35], ['saturate', 1.5], ['hue', -20], ['bright', 0.9]],
+    night: [['bright', 0.5], ['saturate', 0.6]],
+  }[document.documentElement.dataset.sky];
+  function matrix([op, v]) {
+    if (op === 'bright') return [v, 0, 0, 0, v, 0, 0, 0, v];
+    if (op === 'sepia') { const a = 1 - v;
+      return [0.393 + 0.607 * a, 0.769 - 0.769 * a, 0.189 - 0.189 * a, 0.349 - 0.349 * a, 0.686 + 0.314 * a, 0.168 - 0.168 * a, 0.272 - 0.272 * a, 0.534 - 0.534 * a, 0.131 + 0.869 * a]; }
+    if (op === 'saturate') return [0.213 + 0.787 * v, 0.715 - 0.715 * v, 0.072 - 0.072 * v, 0.213 - 0.213 * v, 0.715 + 0.285 * v, 0.072 - 0.072 * v, 0.213 - 0.213 * v, 0.715 - 0.715 * v, 0.072 + 0.928 * v];
+    const c = Math.cos(v * Math.PI / 180), s = Math.sin(v * Math.PI / 180);
+    return [0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928,
+      0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283,
+      0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072];
+  }
+  function bake(im) {
+    const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), px = d.data, ms = TINT.map(matrix);
+    for (let i = 0; i < px.length; i += 4) {
+      if (!px[i + 3]) continue;
+      let r = px[i], gr = px[i + 1], b = px[i + 2];
+      for (const m of ms) {
+        const R = m[0] * r + m[1] * gr + m[2] * b, G2 = m[3] * r + m[4] * gr + m[5] * b, B = m[6] * r + m[7] * gr + m[8] * b;
+        r = Math.min(255, Math.max(0, R)); gr = Math.min(255, Math.max(0, G2)); b = Math.min(255, Math.max(0, B));
+      }
+      px[i] = r; px[i + 1] = gr; px[i + 2] = b;
+    }
+    g.putImageData(d, 0, 0);
+    im.src = c.toDataURL(); im.classList.add('baked');
+  }
+  if (TINT) for (const im of document.querySelectorAll('img.cloud, img.tree')) {
+    if (im.complete && im.naturalWidth) bake(im); else im.addEventListener('load', () => bake(im), { once: true });
+  }
+
   // sprite sheets: frames side by side, every sprite faces left as in the game's textures
   const SHEETS = {
     harpy: [6, 'harpy'], merchant: [16, 'merchant-walk'], traveller: [14, 'traveller'], bunny: [7, 'bunny'],
@@ -761,12 +800,17 @@
     g.drawImage(s.im, 0, 0, s.w, s.h, -3 * u, -52 * u, s.w * u, s.h * u);
     g.restore();
   }
+  // the player's layer covers the whole window, so it is only redrawn when something on it changed
+  let drawn = '';
   function drawPlayer() {
     const p = player, g = pctx; if (!g) return;
-    wipe(g);
-    if (!groundOn && !control && p.h <= 0 && !still) { playerName.hidden = true; return; }
+    if (!groundOn && !control && p.h <= 0 && !still) { if (drawn) { wipe(g); drawn = ''; } playerName.hidden = true; return; }
     const ox = ground.getBoundingClientRect().left - camX();
     const foot = groundTop() + GH + 3 - p.h;
+    const now = `${ox}|${foot}|${p.x}|${p.dir}|${p.dist}|${p.vx}|${p.swing}|${g.canvas.width}x${g.canvas.height}`;
+    if (now === drawn && !dust.length && !blades.length) return;
+    drawn = now;
+    wipe(g);
     // dust behind
     for (const d of dust) {
       g.globalAlpha = Math.min(1, d.life * 2.5);

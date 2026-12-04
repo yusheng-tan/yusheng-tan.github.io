@@ -91,6 +91,7 @@ body {
 :root[data-sky="dawn"] :is(.cloud, .tree) { filter: sepia(0.2) saturate(1.4) hue-rotate(-30deg); }
 :root[data-sky="dusk"] :is(.cloud, .tree) { filter: sepia(0.35) saturate(1.5) hue-rotate(-20deg) brightness(0.9); }
 :root[data-sky="night"] :is(.cloud, .tree) { filter: brightness(0.5) saturate(0.6); }
+:root[data-sky] img.baked { filter: none; }   /* critters.js bakes the same colour into the picture */
 @media (prefers-color-scheme: dark) { :root:not([data-sky]) .sun { display: none; } }
 /* on phones the panels fill the width and there is no margin of sky for them */
 @media (max-width: 48rem) { .sky .sun, :root[data-sky] .sky .moon { display: none; } }
