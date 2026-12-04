@@ -48,6 +48,10 @@
     g.px = px;
     return g;
   }
+  // clear the whole backing store: a canvas is sized up to whole pixels, so clearing just w x h in
+  // page pixels leaves its last row or column half cleared, and the feet drawn there build up
+  // into a thin dark line along the grass
+  function wipe(g) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.restore(); }
   const rand = (a, b) => a + Math.random() * (b - a);
   // the page-wide scale set in the head; sprites follow it in half steps so their pixels stay even
   const zoom = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zoom')) || 1;
@@ -735,7 +739,7 @@
   }
   function drawPlayer() {
     const p = player, g = pctx; if (!g) return;
-    g.clearRect(0, 0, innerWidth, innerHeight);
+    wipe(g);
     if (!groundOn && !control && p.h <= 0 && !still) { playerName.hidden = true; return; }
     const ox = ground.getBoundingClientRect().left - camX();
     const foot = groundTop() + GH + 3 - p.h;
@@ -869,7 +873,7 @@
   let last = performance.now(), groundOn = false;
   function frame(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
-    sctx.clearRect(0, 0, VW, VH);
+    wipe(sctx);
     for (const f of fliers) { stepFlier(f, dt, t); drawFlier(f); }
     stepFireworks(dt, t); drawFireworks();
     stepSpecks(dt, t); drawSpecks();
@@ -878,7 +882,7 @@
     if (groundOn) {
       const c = camX();
       if (c !== treeCam) moveTrees();
-      gctx.clearRect(0, 0, GW, GH);
+      wipe(gctx);
       gctx.save(); gctx.translate(-c, 0);
       drawProps();
       for (const w of walkers) {
@@ -908,12 +912,12 @@
     requestAnimationFrame(frame);
   }
   function drawStill() {
-    sctx.clearRect(0, 0, VW, VH);
+    wipe(sctx);
     fliers.forEach((f) => {
       if (f.kind === 'cross') return;
       drawFlier(f);
     });
-    gctx.clearRect(0, 0, GW, GH);
+    wipe(gctx);
     gctx.save(); gctx.translate(-camX(), 0);
     moveTrees();
     drawProps();
@@ -1038,7 +1042,7 @@
 
     new IntersectionObserver(([e]) => {
       groundOn = e.isIntersecting;
-      if (!groundOn) gctx.clearRect(0, 0, GW, GH);
+      if (!groundOn) wipe(gctx);
     }, { rootMargin: '200px 0px' }).observe(ground.parentElement);
 
     requestAnimationFrame(frame);
