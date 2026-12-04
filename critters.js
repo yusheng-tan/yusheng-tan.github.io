@@ -859,8 +859,16 @@
     goku: ['Hi, I’m Goku! You look strong. Wanna spar?', 'Kamehame... HA! Oops. Sorry about the cloud.'],
     roshi: ['Kamehameha? I invented it, you know.', 'Train hard, eat well, nap often. That’s the Turtle School way.'],
     fengge: ['这是个好事啊'],
-    yongge: ['360度原地转一圈', '勇哥说餐饮，今天说说这家店'],
-    xushifu: ['老板，办张电话卡吗？流量多，月租便宜', '坐摩的吗？上车，顺便办张电话卡'],
+    yongge: ['你好哥们，遇到什么问题了？', '奶茶店是吧？开之前认识我吗？开之前为什么不先问一下我呢？', '店开下来总共花费多少？',
+      '哎哟我滴妈！加盟费79800，装修8w，设备7w，首批物料3w，哥们，这都26w了，你在想啥啊？', '公司总部哪里的？济南？你去总部了吗？',
+      '总部有店吗？就是个样板间是吗？然后你就把钱交了？哎哟我滴妈呀！', '我问你，你觉得自己被割了吗？',
+      '我说了多少遍，加盟你加盟的是他的品牌，就是这个牌子挂在这里，就有人进来消费。', '来，360度转一圈，我看看商圈，看下有没有挽救的机会',
+      '噔~噔噔噔噔噔噔～什么商圈？不行啊哥们，你这就是个街边店啊。', '干不了哥们，这根本就没有人流啊，关了吧。',
+      '一天就卖个100块钱你请六个人干嘛？不要钱啊？还早晚班。', '今天就关，现在就去把那六个员工开了，好吧？',
+      '该起诉起诉，让他们把加盟费退回来，物料让他们回收了，打个8折7折都行。', '好吧哥们，我让法务整理一个流程给你，按上面的去做就行了。',
+      '毛利率是多少？', '还有没有其他问题？行，那就这样，拜拜～'],
+    xushifu: ['你有没有起不来的问题？', '别光口头支持，真支持我就办张卡', '私信我“流量卡”获取下单链接', '徐师傅流量卡，明码实价，决无虚假',
+      '明码实价，没限速，没套路', '每月19元=103G+100分钟', '必须按要求首充才有优惠！', '诚信经营，售后无忧！'],
     daenerys: ['Daenerys Stormborn of House Targaryen, the First of Her Name.', 'Queen of the Andals and the First Men, Protector of the Seven Kingdoms.',
       'Khaleesi of the Great Grass Sea.', 'The Unburnt. Breaker of Chains.', 'Mother of Dragons.'],
     chandler: ['Could this footer BE any longer?', 'I make jokes when I’m uncomfortable. And in deserts.'],
@@ -881,7 +889,7 @@
     said[w.key] = (said[w.key] || 0) + 1;
     const said1 = LINES[w.key][(said[w.key] - 1) % LINES[w.key].length];
     box.querySelector('.talk-line').textContent = said1;
-    if (said1.startsWith('360') && !still) w.spin = performance.now();         // Yong Ge does what he says
+    if (said1.includes('360度转一圈') && !still) w.spin = performance.now();         // Yong Ge does what he says
     box.hidden = false;
     placeBox();
   }
