@@ -485,9 +485,10 @@
   function makeWalkers() {
     const cast = GW < 768 ? CAST.slice(0, 6) : CAST;
     // spread them out along the ground rather than in a clump
-    // Feng Ge, Yong Ge and Xu Shifu stand in the forest the page opens on, around Joy Boy, and keep
-    // near it; the rest spread along the whole ground
-    const NEAR = { fengge: 0.62, yongge: 0.82, xushifu: 0.2 };
+    // Feng Ge, Yong Ge and Xu Shifu keep off the screen the page opens on: they stand just past its
+    // sides, Xu Shifu to the left and the other two to the right, to be found by walking; the rest
+    // spread along the whole ground
+    const NEAR = { xushifu: -0.3, fengge: 1.25, yongge: 1.5 };
     const spread = GUESTS.filter((k) => !(k in NEAR));
     GUESTS.forEach((key) => {
       const i = spread.indexOf(key);
